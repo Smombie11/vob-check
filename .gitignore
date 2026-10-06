@@ -35,3 +35,14 @@ storage.bak_*/
 # Test-Dateien
 test_*.py
 lv_excel_test.*
+
+# Alle Backup-Dateien (auch mit Nummern)
+*.bak*
+*.bak2
+*.bak3
+*.bak4
+*.bak5
+
+# Backend-Backups
+backend/**/*.bak*
+frontend/**/*.bak*
