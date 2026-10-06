@@ -1,0 +1,61 @@
+{
+  "version": "1.0",
+  "stand": "2026-10-04",
+  "rules": [
+    {
+      "id": "vob_b_2_3_mengenabweichung_10pct",
+      "name": "Mengenabweichung über 10 %",
+      "paragraph": "§ 2 Abs. 3 VOB/B",
+      "description": "Bei Mengenabweichungen über 10 % ist eine neue Vergütung zu vereinbaren.",
+      "severity": "rot",
+      "trigger": {
+        "type": "comparison_deviation",
+        "deviation_type": "menge",
+        "threshold_pct": 10.0
+      },
+      "explanation": "Die Menge weicht um mehr als 10 % von der vereinbarten LV-Menge ab. Nach § 2 Abs. 3 VOB/B ist bei einer Überschreitung von 10 % eine neue Vergütung zu vereinbaren."
+    },
+    {
+      "id": "vob_b_17_1_buergschaft_fehlend",
+      "name": "Vertragserfüllungsbürgschaft fehlt oder unklar",
+      "paragraph": "§ 17 Abs. 1 VOB/B",
+      "description": "Wenn im Vertrag eine Bürgschaft vorgesehen ist, muss ein Nachweis (Bürgschaftsurkunde) vorliegen.",
+      "severity": "rot",
+      "trigger": {
+        "type": "document_check",
+        "requires_keyword_in_document": {
+          "document_type": "vertrag",
+          "keywords": ["bürgschaft", "sicherheit", "sicherheitsleistung"]
+        },
+        "requires_document_type": "buergschaft"
+      },
+      "explanation": "Im Vertrag ist eine Bürgschaft oder Sicherheitsleistung erwähnt, aber es liegt kein separates Bürgschafts-Dokument vor. Nach § 17 Abs. 1 VOB/B ist die Sicherheit auf Verlangen zu stellen."
+    },
+    {
+      "id": "vob_b_2_5_nachtragsfrist_fehlend",
+      "name": "Nachtrag ohne 30-Tage-Vorlauf",
+      "paragraph": "§ 2 Abs. 5 VOB/B",
+      "description": "Nachtragsarbeiten müssen vor Ausführung schriftlich angezeigt werden.",
+      "severity": "gelb",
+      "trigger": {
+        "type": "document_check",
+        "document_type": "nachtrag",
+        "requires_status": "freigegeben"
+      },
+      "explanation": "Ein Nachtrag liegt vor, ist aber nicht freigegeben. Nach § 2 Abs. 5 VOB/B muss ein Nachtrag vor Ausführung schriftlich angezeigt und durch den Auftraggeber freigegeben werden."
+    },
+    {
+      "id": "vob_b_17_6_sicherheit_max_5pct",
+      "name": "Sicherheitseinbehalt über 5 %",
+      "paragraph": "§ 17 Abs. 6 VOB/B",
+      "description": "Der Sicherheitseinbehalt bei Abschlagszahlungen darf maximal 5 % der Auftragssumme betragen.",
+      "severity": "rot",
+      "trigger": {
+        "type": "invoice_summary_check",
+        "field": "sicherheit_prozent",
+        "max_pct": 5.0
+      },
+      "explanation": "Der Sicherheitseinbehalt überschreitet 5 % der Auftragssumme. Nach § 17 Abs. 6 VOB/B darf der Auftraggeber bei Abschlagszahlungen nur einen Sicherheitseinbehalt von maximal 5 % einbehalten."
+    }
+  ]
+}

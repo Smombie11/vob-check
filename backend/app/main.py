@@ -1,0 +1,298 @@
+from pathlib import Path
+
+from fastapi import FastAPI, File, HTTPException, Response, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from sqlmodel import select
+
+from app.core.config import settings
+from app.db import get_session
+from app.models.aufmass_position import AufmassPosition
+from app.models.comparison_result import ComparisonResult
+from app.models.document import Document
+from app.models.document_page import DocumentPage
+from app.models.document_type import DocumentType
+from app.models.invoice_summary import InvoiceSummary
+from app.models.lv_position import LVPosition
+from app.models.nachtrag_position import NachtragPosition
+from app.models.rechnung_position import RechnungPosition
+from app.models.rule_violation import RuleViolation
+from app.services.aufmass_extractor_service import AufmassExtractorService
+from app.services.classifier_service import ClassifierService
+from app.services.comparison_service import ComparisonService
+from app.services.document_service import DocumentService
+from app.services.excel_import_service import ExcelImportService
+from app.services.invoice_summary_service import InvoiceSummaryService
+from app.services.lv_extractor_service import LvExtractorService
+from app.services.nachtrag_extractor_service import NachtragExtractorService
+from app.services.ocr_service import OcrService
+from app.services.rechnung_extractor_service import RechnungExtractorService
+from app.services.rule_service import RuleService
+
+app = FastAPI(title=settings.app_name, version="0.1.0")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://127.0.0.1:3000",
+        "http://localhost:3000",
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+document_service = DocumentService()
+excel_import_service = ExcelImportService()
+ocr_service = OcrService()
+classifier_service = ClassifierService()
+lv_extractor_service = LvExtractorService()
+rechnung_extractor_service = RechnungExtractorService()
+aufmass_extractor_service = AufmassExtractorService()
+nachtrag_extractor_service = NachtragExtractorService()
+comparison_service = ComparisonService()
+rule_service = RuleService()
+invoice_summary_service = InvoiceSummaryService()
+
+
+@app.get("/health")
+def health_check() -> dict[str, str]:
+    return {"status": "ok", "app": settings.app_name}
+
+
+# Upload eines PDF-Dokuments für das Standardprojekt.
+@app.post("/api/v1/documents/upload", response_model=Document)
+async def upload_document(file: UploadFile = File(...)) -> Document:
+    return await document_service.save(file, project_id="default")
+
+
+@app.post("/api/v1/documents/upload-excel", response_model=Document)
+async def upload_excel_document(file: UploadFile = File(...)) -> Document:
+    """Lädt eine Excel-Datei hoch und legt LV-Positionen direkt an."""
+    document, count = await excel_import_service.import_lv(file, project_id="default")
+    return document
+
+
+# Liste aller Dokumente für das Standardprojekt.
+@app.get("/api/v1/documents", response_model=list[Document])
+def list_documents() -> list[Document]:
+    return document_service.list(project_id="default")
+
+
+@app.delete("/api/v1/documents/{document_id}", status_code=204)
+def delete_document(document_id: str) -> Response:
+    with get_session() as session:
+        document = session.get(Document, document_id)
+        if document is None:
+            raise HTTPException(status_code=404, detail="Dokument nicht gefunden.")
+
+        related_models = [
+            (DocumentPage, "document_id"),
+            (DocumentType, "document_id"),
+            (LVPosition, "document_id"),
+            (RechnungPosition, "document_id"),
+            (AufmassPosition, "document_id"),
+            (NachtragPosition, "document_id"),
+            (ComparisonResult, "lv_document_id"),
+            (InvoiceSummary, "document_id"),
+            (RuleViolation, "lv_document_id"),
+        ]
+
+        for model, field_name in related_models:
+            rows = session.exec(select(model).where(getattr(model, field_name) == document_id)).all()
+            for row in rows:
+                session.delete(row)
+
+        session.delete(document)
+        session.commit()
+
+    storage_file = Path(__file__).resolve().parents[2] / "storage" / document.file_path
+    if storage_file.exists():
+        storage_file.unlink(missing_ok=True)
+
+    return Response(status_code=204)
+
+
+@app.post("/api/v1/documents/{document_id}/ocr", response_model=list[DocumentPage])
+def extract_document_pages(document_id: str) -> list[DocumentPage]:
+    return ocr_service.extract(document_id)
+
+
+@app.get("/api/v1/documents/{document_id}/pages", response_model=list[DocumentPage])
+def list_document_pages(document_id: str) -> list[DocumentPage]:
+    return ocr_service.list_pages(document_id)
+
+
+@app.post("/api/v1/documents/{document_id}/classify", response_model=DocumentType)
+def classify_document(document_id: str) -> DocumentType:
+    return classifier_service.classify(document_id)
+
+
+@app.post("/api/v1/documents/{document_id}/extract", response_model=list[LVPosition])
+def extract_document_positions(document_id: str) -> list[LVPosition]:
+    return lv_extractor_service.extract(document_id)
+
+
+@app.get("/api/v1/documents/{document_id}/positions", response_model=list[LVPosition])
+def list_document_positions(document_id: str) -> list[LVPosition]:
+    return lv_extractor_service.list_positions(document_id)
+
+
+from pydantic import BaseModel
+
+class LVPositionUpdate(BaseModel):
+    oz: str | None = None
+    description: str | None = None
+    unit: str | None = None
+    quantity: float | None = None
+    unit_price: float | None = None
+    total_price: float | None = None
+
+
+@app.patch("/api/v1/positions/{position_id}", response_model=LVPosition)
+def update_position(position_id: str, update: LVPositionUpdate) -> LVPosition:
+    """Aktualisiert eine LV-Position (für Korrektur-UI)."""
+    with get_session() as session:
+        position = session.get(LVPosition, position_id)
+        if position is None:
+            raise HTTPException(status_code=404, detail="Position nicht gefunden.")
+
+        data = update.model_dump(exclude_unset=True)
+        for key, value in data.items():
+            setattr(position, key, value)
+
+        session.add(position)
+        session.commit()
+        session.refresh(position)
+        return position
+
+
+from pydantic import BaseModel
+
+class LVPositionUpdate(BaseModel):
+    oz: str | None = None
+    description: str | None = None
+    unit: str | None = None
+    quantity: float | None = None
+    unit_price: float | None = None
+    total_price: float | None = None
+
+
+@app.patch("/api/v1/positions/{position_id}", response_model=LVPosition)
+def update_position(position_id: str, update: LVPositionUpdate) -> LVPosition:
+    """Aktualisiert eine LV-Position (für Korrektur-UI)."""
+    with get_session() as session:
+        position = session.get(LVPosition, position_id)
+        if position is None:
+            raise HTTPException(status_code=404, detail="Position nicht gefunden.")
+
+        data = update.model_dump(exclude_unset=True)
+        for key, value in data.items():
+            setattr(position, key, value)
+
+        session.add(position)
+        session.commit()
+        session.refresh(position)
+        return position
+
+
+from pydantic import BaseModel
+
+class LVPositionUpdate(BaseModel):
+    oz: str | None = None
+    description: str | None = None
+    unit: str | None = None
+    quantity: float | None = None
+    unit_price: float | None = None
+    total_price: float | None = None
+
+
+@app.patch("/api/v1/positions/{position_id}", response_model=LVPosition)
+def update_position(position_id: str, update: LVPositionUpdate) -> LVPosition:
+    """Aktualisiert eine LV-Position (für Korrektur-UI)."""
+    with get_session() as session:
+        position = session.get(LVPosition, position_id)
+        if position is None:
+            raise HTTPException(status_code=404, detail="Position nicht gefunden.")
+
+        data = update.model_dump(exclude_unset=True)
+        for key, value in data.items():
+            setattr(position, key, value)
+
+        session.add(position)
+        session.commit()
+        session.refresh(position)
+        return position
+
+
+@app.post("/api/v1/documents/{document_id}/extract-rechnung", response_model=list[RechnungPosition])
+def extract_rechnung_positions(document_id: str) -> list[RechnungPosition]:
+    return rechnung_extractor_service.extract(document_id)
+
+
+@app.get("/api/v1/documents/{document_id}/rechnung-positions", response_model=list[RechnungPosition])
+def list_rechnung_positions(document_id: str) -> list[RechnungPosition]:
+    return rechnung_extractor_service.list_positions(document_id)
+
+
+@app.post("/api/v1/documents/{document_id}/extract-aufmass", response_model=list[AufmassPosition])
+def extract_aufmass_positions(document_id: str) -> list[AufmassPosition]:
+    return aufmass_extractor_service.extract(document_id)
+
+
+@app.get("/api/v1/documents/{document_id}/aufmass-positions", response_model=list[AufmassPosition])
+def list_aufmass_positions(document_id: str) -> list[AufmassPosition]:
+    return aufmass_extractor_service.list_positions(document_id)
+
+
+@app.post("/api/v1/documents/{document_id}/extract-nachtrag", response_model=list[NachtragPosition])
+def extract_nachtrag_positions(document_id: str) -> list[NachtragPosition]:
+    return nachtrag_extractor_service.extract(document_id)
+
+
+@app.get("/api/v1/documents/{document_id}/nachtrag-positions", response_model=list[NachtragPosition])
+def list_nachtrag_positions(document_id: str) -> list[NachtragPosition]:
+    return nachtrag_extractor_service.list_positions(document_id)
+
+
+@app.post("/api/v1/documents/{lv_document_id}/compare", response_model=list[ComparisonResult])
+def compare_document(
+    lv_document_id: str,
+    rechnung_document_id: str | None = None,
+    aufmass_document_id: str | None = None,
+) -> list[ComparisonResult]:
+    # Erst LV-Positionen frisch extrahieren, damit lv_position_id aktuell ist.
+    try:
+        lv_extractor_service.extract(lv_document_id)
+    except Exception:
+        pass
+    return comparison_service.compare(
+        lv_document_id=lv_document_id,
+        rechnung_document_id=rechnung_document_id,
+        aufmass_document_id=aufmass_document_id,
+    )
+
+
+@app.get("/api/v1/documents/{lv_document_id}/comparisons", response_model=list[ComparisonResult])
+def list_document_comparisons(lv_document_id: str) -> list[ComparisonResult]:
+    return comparison_service.list_comparisons(lv_document_id)
+
+
+@app.post("/api/v1/documents/{lv_document_id}/check-rules", response_model=list[RuleViolation])
+def check_document_rules(
+    lv_document_id: str,
+    project_id: str = "default",
+) -> list[RuleViolation]:
+    return rule_service.check_all(lv_document_id, project_id)
+
+
+@app.get("/api/v1/documents/{lv_document_id}/violations", response_model=list[RuleViolation])
+def list_document_violations(lv_document_id: str) -> list[RuleViolation]:
+    return rule_service.list_violations(lv_document_id)
+
+
+@app.post("/api/v1/documents/{document_id}/extract-summary", response_model=InvoiceSummary)
+def extract_invoice_summary(document_id: str) -> InvoiceSummary:
+    return invoice_summary_service.extract(document_id)
+
+
+@app.get("/api/v1/documents/{document_id}/summary", response_model=InvoiceSummary | None)
+def get_invoice_summary(document_id: str) -> InvoiceSummary | None:
+    return invoice_summary_service.get_summary(document_id)
