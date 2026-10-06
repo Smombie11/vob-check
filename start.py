@@ -40,28 +40,33 @@ def setup_paths() -> None:
     tesseract_dir = base / "_internal" / "tesseract"
     if tesseract_dir.exists():
         os.environ["PATH"] = str(tesseract_dir) + os.pathsep + os.environ.get("PATH", "")
-        tesseract_exe = tesseract_dir / "tesseract.exe"
-        if tesseract_exe.exists():
-            os.environ["TESSERACT_CMD"] = str(tesseract_exe)
+        for exe_name in ["tesseract.exe", "tesseract"]:
+            tesseract_exe = tesseract_dir / exe_name
+            if tesseract_exe.exists():
+                os.environ["TESSERACT_CMD"] = str(tesseract_exe)
+                break
 
-    # 3) Poppler zum PATH + POPPLER_PATH
-    poppler_dir = base / "_internal" / "poppler"
-    if poppler_dir.exists():
-        os.environ["PATH"] = str(poppler_dir) + os.pathsep + os.environ.get("PATH", "")
-        os.environ["POPPLER_PATH"] = str(poppler_dir)
+    # 3) Poppler zum PATH + POPPLER_PATH (mehrere Kandidaten durchsuchen)
+    poppler_candidates = [
+        base / "_internal" / "poppler",
+        base / "_internal" / "poppler" / "Library" / "bin",
+        base / "_internal" / "poppler" / "bin",
+    ]
+    for poppler_dir in poppler_candidates:
+        if poppler_dir.exists() and (poppler_dir / "pdftoppm.exe").exists():
+            os.environ["POPPLER_PATH"] = str(poppler_dir)
+            os.environ["PATH"] = str(poppler_dir) + os.pathsep + os.environ.get("PATH", "")
+            break
 
     # 4) Backend-Code importierbar machen
     if getattr(sys, "frozen", False):
-        # In der .exe liegt der Code unter _internal/app
         internal = base / "_internal"
         if str(internal) not in sys.path:
             sys.path.insert(0, str(internal))
     else:
-        # Im Dev-Modus unter backend/
         backend = base / "backend"
         if str(backend) not in sys.path:
             sys.path.insert(0, str(backend))
-
 
 def start_backend_inprocess() -> threading.Thread:
     """Startet das FastAPI-Backend in einem eigenen Thread."""

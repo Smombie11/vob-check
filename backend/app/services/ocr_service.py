@@ -1,5 +1,6 @@
 from datetime import UTC, datetime
 from pathlib import Path
+import os
 from uuid import uuid4
 
 import fitz
@@ -60,9 +61,11 @@ class OcrService:
                     confidence = 1.0
 
                     if len(text) < MIN_TEXT_LENGTH:
+                        poppler_path = os.environ.get("POPPLER_PATH")
                         images = convert_from_path(
                             str(pdf_path),
                             dpi=OCR_DPI,
+                            poppler_path=poppler_path,
                             first_page=page_number + 1,
                             last_page=page_number + 1,
                         )
