@@ -1,13 +1,14 @@
 """Starter fuer VOB-Check.
 
-Startet Backend (FastAPI) + Frontend (Next.js) und oeffnet den Browser
-GENAU EINMAL.
+Startet das FastAPI-Backend IN-PROCESS (nicht als Subprozess),
+das Next.js-Frontend als Subprozess und oeffnet den Browser GENAU EINMAL.
 """
 
 import os
 import signal
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
 import webbrowser
@@ -16,6 +17,7 @@ from pathlib import Path
 
 # Globale Prozessliste zum Aufraeumen
 _CHILD_PROCESSES: list[subprocess.Popen] = []
+_BACKEND_THREAD: threading.Thread | None = None
 
 
 def get_base_dir() -> Path:
@@ -25,75 +27,74 @@ def get_base_dir() -> Path:
     return Path(__file__).resolve().parent
 
 
+def setup_paths() -> None:
+    """Setzt PATH fuer Node.js, Tesseract, Poppler und importiert app."""
+    base = get_base_dir()
+
+    # 1) Node.js zum PATH hinzufuegen
+    node_dir = base / "_internal" / "node"
+    if node_dir.exists():
+        os.environ["PATH"] = str(node_dir) + os.pathsep + os.environ.get("PATH", "")
+
+    # 2) Tesseract zum PATH + TESSERACT_CMD
+    tesseract_dir = base / "_internal" / "tesseract"
+    if tesseract_dir.exists():
+        os.environ["PATH"] = str(tesseract_dir) + os.pathsep + os.environ.get("PATH", "")
+        tesseract_exe = tesseract_dir / "tesseract.exe"
+        if tesseract_exe.exists():
+            os.environ["TESSERACT_CMD"] = str(tesseract_exe)
+
+    # 3) Poppler zum PATH + POPPLER_PATH
+    poppler_dir = base / "_internal" / "poppler"
+    if poppler_dir.exists():
+        os.environ["PATH"] = str(poppler_dir) + os.pathsep + os.environ.get("PATH", "")
+        os.environ["POPPLER_PATH"] = str(poppler_dir)
+
+    # 4) Backend-Code importierbar machen
+    if getattr(sys, "frozen", False):
+        # In der .exe liegt der Code unter _internal/app
+        internal = base / "_internal"
+        if str(internal) not in sys.path:
+            sys.path.insert(0, str(internal))
+    else:
+        # Im Dev-Modus unter backend/
+        backend = base / "backend"
+        if str(backend) not in sys.path:
+            sys.path.insert(0, str(backend))
+
+
+def start_backend_inprocess() -> threading.Thread:
+    """Startet das FastAPI-Backend in einem eigenen Thread."""
+    import uvicorn
+    from app.main import app as fastapi_app
+
+    def run():
+        uvicorn.run(
+            fastapi_app,
+            host="127.0.0.1",
+            port=8000,
+            log_level="warning",
+            access_log=False,
+        )
+
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    return thread
+
+
 def find_node() -> str:
     """Sucht die Node.js-Binary."""
     base = get_base_dir()
     candidates = [
         base / "_internal" / "node" / "node.exe",
-        base / "node" / "node.exe",
         base / "_internal" / "node" / "node",
+        base / "node" / "node.exe",
         base / "node" / "node",
     ]
     for c in candidates:
         if c.exists():
             return str(c)
     return "node"
-
-
-def find_tesseract() -> str | None:
-    """Sucht Tesseract."""
-    base = get_base_dir()
-    candidates = [
-        base / "_internal" / "tesseract" / "tesseract.exe",
-        base / "tesseract" / "tesseract.exe",
-        base / "_internal" / "tesseract" / "tesseract",
-        base / "tesseract" / "tesseract",
-    ]
-    for c in candidates:
-        if c.exists():
-            return str(c)
-    return None
-
-
-def find_poppler() -> str | None:
-    """Sucht Poppler."""
-    base = get_base_dir()
-    candidates = [
-        base / "_internal" / "poppler",
-        base / "poppler",
-    ]
-    for c in candidates:
-        if c.exists() and c.is_dir():
-            return str(c)
-    return None
-
-
-def start_backend() -> subprocess.Popen:
-    """Startet das FastAPI-Backend."""
-    base = get_base_dir()
-
-    # Umgebungsvariablen fuer Tesseract + Poppler setzen
-    env = os.environ.copy()
-
-    tesseract = find_tesseract()
-    if tesseract:
-        env["TESSERACT_CMD"] = tesseract
-        env["PATH"] = str(Path(tesseract).parent) + os.pathsep + env.get("PATH", "")
-
-    poppler = find_poppler()
-    if poppler:
-        env["POPPLER_PATH"] = poppler
-        env["PATH"] = poppler + os.pathsep + env.get("PATH", "")
-
-    if getattr(sys, "frozen", False):
-        # In der .exe: uvicorn aus demselben Python starten
-        cmd = [sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "8000"]
-        cwd = str(base)
-    else:
-        cmd = [sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "8000"]
-        cwd = str(base / "backend")
-
-    return subprocess.Popen(cmd, cwd=cwd, env=env)
 
 
 def start_frontend() -> subprocess.Popen:
@@ -147,7 +148,7 @@ def cleanup() -> None:
                 proc.kill()
             except Exception:
                 pass
-    # Wine-spezifisch: wineserver beenden (falls vorhanden)
+    # Wine-spezifisch
     try:
         subprocess.run(["wineserver", "-k"], timeout=5, capture_output=True)
     except Exception:
@@ -155,7 +156,6 @@ def cleanup() -> None:
 
 
 def signal_handler(signum, frame):
-    """Reagiert auf Strg+C."""
     print()
     print("Abbruch angefordert...")
     cleanup()
@@ -167,36 +167,44 @@ def main() -> int:
     print("  VOB-Check wird gestartet...")
     print("=" * 60)
 
-    # Signal-Handler fuer Strg+C
     signal.signal(signal.SIGINT, signal_handler)
     signal.signal(signal.SIGTERM, signal_handler)
 
-    # 1) Backend starten
-    print("[1/3] Backend startet auf http://127.0.0.1:8000 ...")
-    backend = start_backend()
-    _CHILD_PROCESSES.append(backend)
+    # 1) Pfade einrichten
+    print("[1/4] Pfade einrichten...")
+    setup_paths()
+    print("      OK")
 
-    if not wait_for_server("http://127.0.0.1:8000/health", timeout=20):
-        print("FEHLER: Backend antwortet nicht innerhalb von 20 Sekunden.")
-        print("       App wird beendet.")
+    # 2) Backend starten (in-process!)
+    print("[2/4] Backend startet auf http://127.0.0.1:8000 ...")
+    try:
+        global _BACKEND_THREAD
+        _BACKEND_THREAD = start_backend_inprocess()
+    except Exception as e:
+        print(f"FEHLER: Backend konnte nicht gestartet werden: {e}")
+        import traceback
+        traceback.print_exc()
+        return 1
+
+    if not wait_for_server("http://127.0.0.1:8000/health", timeout=30):
+        print("FEHLER: Backend antwortet nicht innerhalb von 30 Sekunden.")
         cleanup()
         return 1
     print("      Backend bereit.")
 
-    # 2) Frontend starten
-    print("[2/3] Frontend startet auf http://127.0.0.1:3000 ...")
+    # 3) Frontend starten
+    print("[3/4] Frontend startet auf http://127.0.0.1:3000 ...")
     frontend = start_frontend()
     _CHILD_PROCESSES.append(frontend)
 
-    if not wait_for_server("http://127.0.0.1:3000", timeout=20):
-        print("FEHLER: Frontend antwortet nicht innerhalb von 20 Sekunden.")
-        print("       App wird beendet.")
+    if not wait_for_server("http://127.0.0.1:3000", timeout=30):
+        print("FEHLER: Frontend antwortet nicht innerhalb von 30 Sekunden.")
         cleanup()
         return 1
     print("      Frontend bereit.")
 
-    # 3) Browser GENAU EINMAL oeffnen
-    print("[3/3] Browser wird geoeffnet ...")
+    # 4) Browser GENAU EINMAL oeffnen
+    print("[4/4] Browser wird geoeffnet ...")
     try:
         webbrowser.open("http://127.0.0.1:3000")
     except Exception as e:
@@ -209,12 +217,9 @@ def main() -> int:
     print("  Zum Beenden: Strg+C druecken.")
     print("=" * 60)
 
-    # Warten, bis einer der Prozesse endet
+    # Warten, bis Frontend endet
     try:
         while True:
-            if backend.poll() is not None:
-                print("Backend wurde beendet.")
-                break
             if frontend.poll() is not None:
                 print("Frontend wurde beendet.")
                 break
