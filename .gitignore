@@ -46,3 +46,5 @@ lv_excel_test.*
 # Backend-Backups
 backend/**/*.bak*
 frontend/**/*.bak*
+VOB-Check-Windows/
+*.zip
