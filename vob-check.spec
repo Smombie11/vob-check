@@ -35,7 +35,7 @@ for pkg in ["fastapi", "uvicorn", "sqlmodel", "pydantic", "pydantic_settings", "
         pass
 
 # OCR-Bibliotheken
-for pkg in ["pytesseract", "pdf2image", "fitz", "pymupdf"]:
+for pkg in ["pytesseract", "pdf2image", "fitz", "pymupdf", "openpyxl"]:
     try:
         d, b, h = collect_all(pkg)
         datas += d
