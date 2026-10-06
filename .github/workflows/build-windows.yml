@@ -1,0 +1,115 @@
+name: Build Windows EXE
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:  # Manuell ausloesbar
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # ---------- Python ----------
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python dependencies
+        working-directory: backend
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pyinstaller
+
+      # ---------- Node.js ----------
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Build frontend (standalone)
+        working-directory: frontend
+        run: |
+          npm run build
+          # Standalone vervollstaendigen
+          cp -r app .next/standalone/app
+          cp -r .next/static .next/standalone/.next/static
+          if (Test-Path public) { cp -r public .next/standalone/public }
+
+      # ---------- Tesseract + Poppler ----------
+      - name: Install Tesseract OCR
+        run: |
+          choco install tesseract --no-progress -y
+          echo "TESSERACT_PATH=C:\Program Files\Tesseract-OCR" >> $env:GITHUB_ENV
+
+      - name: Install Poppler
+        run: |
+          choco install poppler --no-progress -y
+          echo "POPPLER_PATH=C:\ProgramData\chocolatey\lib\poppler\tools" >> $env:GITHUB_ENV
+
+      # ---------- Node.js-Binary fuer die .exe ----------
+      - name: Download Node.js binary
+        run: |
+          Invoke-WebRequest -Uri "https://nodejs.org/dist/v20.18.0/node-v20.18.0-win-x64.zip" -OutFile node.zip
+          Expand-Archive node.zip -DestinationPath node-temp
+          Move-Item node-temp\node-v20.18.0-win-x64 node
+
+      # ---------- PyInstaller ----------
+      - name: Build EXE with PyInstaller
+        run: |
+          pyinstaller vob-check.spec --noconfirm
+
+      # ---------- _internal vervollstaendigen ----------
+      - name: Copy frontend + node into _internal
+        run: |
+          # Frontend standalone
+          New-Item -ItemType Directory -Force -Path dist\VOB-Check\_internal\frontend | Out-Null
+          Copy-Item -Recurse frontend\.next\standalone dist\VOB-Check\_internal\frontend\standalone
+
+          # Node.js binary
+          New-Item -ItemType Directory -Force -Path dist\VOB-Check\_internal\node | Out-Null
+          Copy-Item node\node.exe dist\VOB-Check\_internal\node\node.exe
+
+          # Tesseract
+          New-Item -ItemType Directory -Force -Path dist\VOB-Check\_internal\tesseract | Out-Null
+          Copy-Item -Recurse "C:\Program Files\Tesseract-OCR\*" dist\VOB-Check\_internal\tesseract\
+
+          # Poppler
+          New-Item -ItemType Directory -Force -Path dist\VOB-Check\_internal\poppler | Out-Null
+          Copy-Item -Recurse "C:\ProgramData\chocolatey\lib\poppler\tools\*" dist\VOB-Check\_internal\poppler\
+
+      # ---------- README fuer den Kunden ----------
+      - name: Add customer README
+        run: |
+          @"
+          VOB-Check - Bedienungsanleitung
+          ==================================
+
+          1. Doppelklick auf VOB-Check.exe
+          2. Warten, bis der Browser sich oeffnet
+          3. Loslegen!
+
+          Zum Beenden: Das schwarze Konsolen-Fenster schliessen.
+          "@ | Out-File -Encoding UTF8 dist\VOB-Check\README.txt
+
+      # ---------- ZIP erstellen ----------
+      - name: Create ZIP
+        run: |
+          Compress-Archive -Path dist\VOB-Check\* -DestinationPath VOB-Check-Windows.zip -Force
+
+      # ---------- Artifact hochladen ----------
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VOB-Check-Windows
+          path: VOB-Check-Windows.zip
+          retention-days: 30
