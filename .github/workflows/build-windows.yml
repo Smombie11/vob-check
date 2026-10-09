@@ -3,17 +3,20 @@ name: Build Windows EXE
 on:
   push:
     branches: [main]
-  workflow_dispatch:  # Manuell ausloesbar
+  workflow_dispatch:
 
 jobs:
   build-windows:
     runs-on: windows-latest
 
+    strategy:
+      matrix:
+        variant: [test, voll]
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # ---------- Python ----------
       - name: Set up Python 3.12
         uses: actions/setup-python@v5
         with:
@@ -26,7 +29,6 @@ jobs:
           pip install -r requirements.txt
           pip install pyinstaller
 
-      # ---------- Node.js ----------
       - name: Set up Node.js 20
         uses: actions/setup-node@v4
         with:
@@ -40,90 +42,96 @@ jobs:
         working-directory: frontend
         run: |
           npm run build
-          # Standalone vervollstaendigen
           cp -r app .next/standalone/app
           cp -r .next/static .next/standalone/.next/static
           if (Test-Path public) { cp -r public .next/standalone/public }
 
-      # ---------- Tesseract + Poppler ----------
       - name: Install Tesseract OCR
         run: |
           choco install tesseract --no-progress -y
-          # Suche tesseract.exe
           $tessPath = Get-ChildItem "C:\Program Files\Tesseract-OCR" -Recurse -Filter "tesseract.exe" -ErrorAction SilentlyContinue | Select-Object -First 1 | ForEach-Object { $_.DirectoryName }
           if (-not $tessPath) {
             $tessPath = Get-ChildItem "C:\ProgramData\chocolatey" -Recurse -Filter "tesseract.exe" -ErrorAction SilentlyContinue | Select-Object -First 1 | ForEach-Object { $_.DirectoryName }
           }
           if (-not $tessPath) { Write-Error "Tesseract nicht gefunden"; exit 1 }
           echo "TESSERACT_PATH=$tessPath" >> $env:GITHUB_ENV
-          Write-Host "Tesseract gefunden in: $tessPath"
 
       - name: Install Poppler
         run: |
           choco install poppler --no-progress -y
-          # Suche pdftoppm.exe
           $popplerBin = Get-ChildItem "C:\ProgramData\chocolatey\lib\poppler" -Recurse -Filter "pdftoppm.exe" -ErrorAction SilentlyContinue | Select-Object -First 1 | ForEach-Object { $_.DirectoryName }
           if (-not $popplerBin) {
             $popplerBin = Get-ChildItem "C:\ProgramData\chocolatey" -Recurse -Filter "pdftoppm.exe" -ErrorAction SilentlyContinue | Select-Object -First 1 | ForEach-Object { $_.DirectoryName }
           }
           if (-not $popplerBin) { Write-Error "Poppler nicht gefunden"; exit 1 }
           echo "POPPLER_PATH=$popplerBin" >> $env:GITHUB_ENV
-          Write-Host "Poppler gefunden in: $popplerBin"
 
-      # ---------- Node.js-Binary fuer die .exe ----------
       - name: Download Node.js binary
         run: |
           Invoke-WebRequest -Uri "https://nodejs.org/dist/v20.18.0/node-v20.18.0-win-x64.zip" -OutFile node.zip
           Expand-Archive node.zip -DestinationPath node-temp
           Move-Item node-temp\node-v20.18.0-win-x64 node
 
-      # ---------- PyInstaller ----------
       - name: Build EXE with PyInstaller
+        env:
+          BAUPRUEF_MODE: ${{ matrix.variant == 'test' && 'trial' || 'unlimited' }}
         run: |
           pyinstaller vob-check.spec --noconfirm
 
-      # ---------- _internal vervollstaendigen ----------
       - name: Copy frontend + node into _internal
         run: |
-          # Frontend standalone
           New-Item -ItemType Directory -Force -Path dist\VOB-Check\_internal\frontend | Out-Null
           Copy-Item -Recurse frontend\.next\standalone dist\VOB-Check\_internal\frontend\standalone
 
-          # Node.js binary
           New-Item -ItemType Directory -Force -Path dist\VOB-Check\_internal\node | Out-Null
           Copy-Item node\node.exe dist\VOB-Check\_internal\node\node.exe
 
-          # Tesseract - aus dem in GITHUB_ENV gesetzten Pfad
           New-Item -ItemType Directory -Force -Path dist\VOB-Check\_internal\tesseract | Out-Null
           Copy-Item -Recurse "$env:TESSERACT_PATH\*" dist\VOB-Check\_internal\tesseract\
 
-          # Poppler - aus dem in GITHUB_ENV gesetzten Pfad
           New-Item -ItemType Directory -Force -Path dist\VOB-Check\_internal\poppler | Out-Null
           Copy-Item -Recurse "$env:POPPLER_PATH\*" dist\VOB-Check\_internal\poppler\
 
-      # ---------- README fuer den Kunden ----------
-      - name: Add customer README
+      - name: Create customer README
         run: |
-          @"
-          VOB-Check - Bedienungsanleitung
-          ==================================
+          if ("${{ matrix.variant }}" -eq "test") {
+            @"
+          VOB-Check - Bedienungsanleitung (TESTVERSION)
+          ================================================
 
-          1. Doppelklick auf VOB-Check.exe
-          2. Warten, bis der Browser sich oeffnet
-          3. Loslegen!
+          WICHTIG: Diese Version laeuft nur 4 Tage ab dem ersten Start.
+          Danach startet die App nicht mehr.
+
+          1. ZIP entpacken in einen Ordner OHNE Sonderzeichen
+             (z.B. C:\VOB-Check\)
+          2. Doppelklick auf VOB-Check.exe
+          3. Warten, bis der Browser sich oeffnet
+          4. Loslegen!
 
           Zum Beenden: Das schwarze Konsolen-Fenster schliessen.
           "@ | Out-File -Encoding UTF8 dist\VOB-Check\README.txt
+          } else {
+            @"
+          VOB-Check - Bedienungsanleitung (VOLLVERSION)
+          ================================================
 
-      # ---------- ZIP erstellen ----------
+          1. ZIP entpacken in einen Ordner OHNE Sonderzeichen
+             (z.B. C:\VOB-Check\)
+          2. Doppelklick auf VOB-Check.exe
+          3. Warten, bis der Browser sich oeffnet
+          4. Loslegen!
+
+          Zum Beenden: Das schwarze Konsolen-Fenster schliessen.
+          "@ | Out-File -Encoding UTF8 dist\VOB-Check\README.txt
+          }
+
       - name: Create ZIP
         run: |
-          Compress-Archive -Path dist\VOB-Check\* -DestinationPath VOB-Check-Windows.zip -Force
+          Compress-Archive -Path dist\VOB-Check\* -DestinationPath VOB-Check-${{ matrix.variant }}-Windows.zip -Force
 
-      # ---------- Artifact hochladen ----------
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: VOB-Check-Windows
-          path: VOB-Check-Windows.zip
+          name: VOB-Check-${{ matrix.variant }}
+          path: VOB-Check-${{ matrix.variant }}-Windows.zip
           retention-days: 30

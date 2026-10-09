@@ -20,6 +20,28 @@ _CHILD_PROCESSES: list[subprocess.Popen] = []
 _BACKEND_THREAD: threading.Thread | None = None
 
 
+def check_license_or_exit() -> None:
+    """Prueft die Lizenz und beendet die App, wenn die Trial abgelaufen ist."""
+    try:
+        setup_paths()
+        from app.core.license import get_license_status, is_trial_expired
+
+        if is_trial_expired():
+            status = get_license_status()
+            print()
+            print("=" * 60)
+            print("  TESTVERSION ABGELAUFEN")
+            print("=" * 60)
+            print(f"  Die Testversion ist am {status['expiry_date']} abgelaufen.")
+            print("  Bitte kontaktieren Sie den Entwickler fuer die Vollversion.")
+            print()
+            input("  Druecken Sie Enter zum Beenden...")
+            import sys as _sys
+            _sys.exit(1)
+    except Exception as e:
+        print(f"[WARNUNG] Lizenzpruefung fehlgeschlagen: {e}")
+
+
 def get_base_dir() -> Path:
     """Liefert das Basisverzeichnis (neben der .exe oder im Projekt)."""
     if getattr(sys, "frozen", False):
@@ -179,6 +201,9 @@ def main() -> int:
     print("[1/4] Pfade einrichten...")
     setup_paths()
     print("      OK")
+
+    # 1.5) Lizenz pruefen
+    check_license_or_exit()
 
     # 2) Backend starten (in-process!)
     print("[2/4] Backend startet auf http://127.0.0.1:8000 ...")

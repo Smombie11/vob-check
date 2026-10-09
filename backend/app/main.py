@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlmodel import select
 
 from app.core.config import settings
+from app.core.license import get_license_status, is_trial_expired
 from app.db import get_session
 from app.models.aufmass_position import AufmassPosition
 from app.models.comparison_result import ComparisonResult
@@ -39,6 +40,38 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+# =====================================================================
+# Trial-Lizenz-Middleware
+# =====================================================================
+from fastapi import Request
+from fastapi.responses import JSONResponse
+
+
+@app.middleware("http")
+async def check_license_middleware(request: Request, call_next):
+    """Blockiert alle API-Calls, wenn die Trial-Version abgelaufen ist."""
+    if request.url.path in ("/health", "/api/v1/license", "/docs", "/openapi.json"):
+        return await call_next(request)
+
+    if is_trial_expired():
+        return JSONResponse(
+            status_code=403,
+            content={
+                "detail": "Die Testversion ist abgelaufen. Bitte kontaktieren Sie den Entwickler fuer die Vollversion.",
+                "license": get_license_status(),
+            },
+        )
+
+    return await call_next(request)
+
+
+@app.get("/api/v1/license")
+def license_info() -> dict:
+    """Liefert den aktuellen Lizenzstatus."""
+    return get_license_status()
+
 document_service = DocumentService()
 excel_import_service = ExcelImportService()
 ocr_service = OcrService()
