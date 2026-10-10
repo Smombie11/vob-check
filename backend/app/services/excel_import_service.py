@@ -10,6 +10,7 @@ from sqlmodel import select
 
 from app.db import get_session
 from app.models.document import Document
+from app.models.document_type import DocumentType
 from app.models.lv_position import LVPosition
 
 
@@ -81,6 +82,23 @@ class ExcelImportService:
             return float(text)
         except ValueError:
             return None
+
+
+    def _detect_document_type(self, filename: str) -> str:
+        """Erkennt den Dokumenttyp aus dem Dateinamen."""
+        name = (filename or "").lower()
+        if "rechnung" in name or "re-1" in name or "abschlagsrechnung" in name:
+            return "rechnung"
+        if "aufmass" in name or "aufmaß" in name:
+            return "aufmass"
+        if "nachtrag" in name:
+            return "nachtrag"
+        if "vertrag" in name:
+            return "vertrag"
+        if "buergschaft" in name or "bürgschaft" in name:
+            return "buergschaft"
+        # Standard: LV
+        return "lv"
 
     async def import_lv(self, file: UploadFile, project_id: str) -> tuple[Document, int]:
         """Liest die Excel-Datei und speichert die LV-Positionen."""
@@ -174,10 +192,22 @@ class ExcelImportService:
             status="processed",
         )
 
+        # Dokumenttyp automatisch erkennen
+        doc_type = self._detect_document_type(file.filename or "")
+
         with get_session() as session:
             session.add(document)
             for position in positions:
                 session.add(position)
+
+            # Dokumenttyp anlegen (damit Klassifizierung uebersprungen wird)
+            session.add(DocumentType(
+                document_id=document_id,
+                type=doc_type,
+                confidence=1.0,
+                reason=f"Excel-Import (erkannt aus Dateiname: {file.filename})",
+            ))
+
             session.commit()
             session.refresh(document)
 
