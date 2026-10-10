@@ -1,6 +1,6 @@
 {
-  "version": "1.0",
-  "stand": "2026-10-04",
+  "version": "1.1",
+  "stand": "2026-10-10",
   "rules": [
     {
       "id": "vob_b_2_3_mengenabweichung_10pct",
@@ -56,6 +56,90 @@
         "max_pct": 5.0
       },
       "explanation": "Der Sicherheitseinbehalt überschreitet 5 % der Auftragssumme. Nach § 17 Abs. 6 VOB/B darf der Auftraggeber bei Abschlagszahlungen nur einen Sicherheitseinbehalt von maximal 5 % einbehalten."
+    },
+    {
+      "id": "vob_b_16_1_zahlungsfrist_30_tage",
+      "name": "Zahlungsfrist über 30 Tage",
+      "paragraph": "§ 16 Abs. 1 VOB/B",
+      "description": "Rechnungen sind innerhalb von 30 Tagen nach Zugang zu bezahlen.",
+      "severity": "gelb",
+      "trigger": {
+        "type": "invoice_summary_check",
+        "field": "zahlungsfrist_tage",
+        "max_tage": 30
+      },
+      "explanation": "Die Zahlungsfrist überschreitet 30 Tage. Nach § 16 Abs. 1 VOB/B sind Rechnungen innerhalb von 30 Tagen nach Zugang zu bezahlen. Bei Überschreitung kann der Auftragnehmer Verzugszinsen verlangen."
+    },
+    {
+      "id": "vob_b_16_3_verzugszinsen",
+      "name": "Verzugszinsen bei Zahlungsverzug",
+      "paragraph": "§ 16 Abs. 3 VOB/B",
+      "description": "Bei Zahlungsverzug kann der Auftragnehmer Verzugszinsen verlangen.",
+      "severity": "rot",
+      "trigger": {
+        "type": "invoice_summary_check",
+        "field": "zahlungsverzug_tage",
+        "min_tage": 1
+      },
+      "explanation": "Es liegt ein Zahlungsverzug vor. Nach § 16 Abs. 3 VOB/B kann der Auftragnehmer Verzugszinsen in Höhe von 5 % über dem Basiszinssatz verlangen."
+    },
+    {
+      "id": "vob_b_4_7_bedenkenhinweis",
+      "name": "Bedenkenhinweis fehlt",
+      "paragraph": "§ 4 Abs. 7 VOB/B",
+      "description": "Der Auftragnehmer muss Bedenken gegen die vorgesehene Ausführung rechtzeitig anzeigen.",
+      "severity": "gelb",
+      "trigger": {
+        "type": "document_check",
+        "requires_keyword_in_document": {
+          "document_type": "vertrag",
+          "keywords": ["bedenken", "bedenkenhinweis", "bedenkenanzeige"]
+        }
+      },
+      "explanation": "Im Vertrag ist kein Bedenkenhinweis erwähnt. Nach § 4 Abs. 7 VOB/B muss der Auftragnehmer Bedenken gegen die vorgesehene Ausführung rechtzeitig vor Beginn der Arbeiten schriftlich anzeigen."
+    },
+    {
+      "id": "vob_b_13_4_maengelhaftung_4_jahre",
+      "name": "Mängelhaftung abweichend von 4 Jahren",
+      "paragraph": "§ 13 Abs. 4 VOB/B",
+      "description": "Die Verjährungsfrist für Mängelansprüche beträgt 4 Jahre ab Abnahme.",
+      "severity": "gelb",
+      "trigger": {
+        "type": "document_check",
+        "requires_keyword_in_document": {
+          "document_type": "vertrag",
+          "keywords": ["gewährleistung", "mängelhaftung", "verjährung"]
+        }
+      },
+      "explanation": "Im Vertrag ist eine Mängelhaftungs- oder Gewährleistungsklausel erwähnt. Nach § 13 Abs. 4 VOB/B beträgt die Verjährungsfrist für Mängelansprüche bei Bauwerken 4 Jahre ab Abnahme. Bitte prüfen, ob abweichende Fristen vereinbart wurden."
+    },
+    {
+      "id": "vob_b_15_stundenlohn_nachweis",
+      "name": "Stundenlohn ohne Nachweis",
+      "paragraph": "§ 15 VOB/B",
+      "description": "Stundenlohnarbeiten müssen täglich auf Stundenlohnzetteln nachgewiesen werden.",
+      "severity": "gelb",
+      "trigger": {
+        "type": "document_check",
+        "requires_keyword_in_document": {
+          "document_type": "vertrag",
+          "keywords": ["stundenlohn", "stundenzettel", "stundenlohnarbeit"]
+        }
+      },
+      "explanation": "Im Vertrag sind Stundenlohnarbeiten erwähnt. Nach § 15 VOB/B müssen Stundenlohnarbeiten täglich auf Stundenlohnzetteln nachgewiesen werden, die vom Auftraggeber zu bestätigen sind."
+    },
+    {
+      "id": "vob_b_16_3_schlussrechnung_frist",
+      "name": "Schlussrechnung Frist überschritten",
+      "paragraph": "§ 16 Abs. 3 VOB/B",
+      "description": "Die Schlussrechnung muss innerhalb von 2 Monaten nach Abnahme eingereicht werden.",
+      "severity": "gelb",
+      "trigger": {
+        "type": "invoice_summary_check",
+        "field": "schlussrechnung_tage",
+        "max_tage": 60
+      },
+      "explanation": "Die Schlussrechnung wurde nicht innerhalb von 2 Monaten nach Abnahme eingereicht. Nach § 16 Abs. 3 VOB/B muss die Schlussrechnung innerhalb von 2 Monaten nach Abnahme eingereicht werden."
     }
   ]
 }

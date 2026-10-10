@@ -18,27 +18,39 @@ class RuleService:
     """Prüft Dokumente und Vergleichsergebnisse gegen VOB/B-Regeln."""
 
     def _load_rules(self) -> list[dict]:
-        """Lädt den Regel-Katalog aus der JSON-Datei."""
         with open(RULES_PATH, "r", encoding="utf-8") as f:
             data = json.load(f)
         return data.get("rules", [])
 
     def _find_rule(self, rule_id: str) -> dict | None:
-        """Findet eine Regel nach ID. Gibt None zurück, wenn nicht gefunden."""
         for rule in self._load_rules():
             if rule.get("id") == rule_id:
                 return rule
         return None
 
-    def check_mengenabweichung(self, lv_document_id: str) -> list[RuleViolation]:
-        """
-        Prüft Regel § 2 Abs. 3 VOB/B: Mengenabweichung > 10 %.
+    def _save_violations(self, rule_id: str, lv_document_id: str, project_id: str, violations: list[RuleViolation]) -> list[RuleViolation]:
+        """Speichert die Violations und loescht alte."""
+        with get_session() as session:
+            existing = session.exec(
+                select(RuleViolation)
+                .where(RuleViolation.project_id == project_id)
+                .where(RuleViolation.rule_id == rule_id)
+            ).all()
+            for old in existing:
+                session.delete(old)
 
-        Liest alle ComparisonResults für das LV-Dokument mit
-        deviation_type='menge' und abs(deviation_value) >= 10.0.
-        Erzeugt für jeden Treffer eine RuleViolation.
-        Alte RuleViolations für diese Regel + dieses LV werden vorher gelöscht.
-        """
+            for v in violations:
+                session.add(v)
+
+            session.commit()
+            for v in violations:
+                session.refresh(v)
+            return violations
+
+    # ------------------------------------------------------------------
+    # Regel 1: Mengenabweichung
+    # ------------------------------------------------------------------
+    def check_mengenabweichung(self, lv_document_id: str) -> list[RuleViolation]:
         rule = self._find_rule("vob_b_2_3_mengenabweichung_10pct")
         if rule is None:
             return []
@@ -53,7 +65,6 @@ class RuleService:
             ).all()
 
             violations: list[RuleViolation] = []
-
             for comp in comparisons:
                 if comp.deviation_value is None:
                     continue
@@ -66,7 +77,7 @@ class RuleService:
                     f"{rule['explanation']}"
                 )
 
-                violation = RuleViolation(
+                violations.append(RuleViolation(
                     project_id=comp.project_id,
                     lv_document_id=lv_document_id,
                     rule_id=rule["id"],
@@ -76,39 +87,14 @@ class RuleService:
                     lv_position_id=comp.lv_position_id,
                     comparison_result_id=comp.id,
                     reason=reason,
-                )
-                violations.append(violation)
+                ))
 
-            existing = session.exec(
-                select(RuleViolation)
-                .where(RuleViolation.lv_document_id == lv_document_id)
-                .where(RuleViolation.rule_id == rule["id"])
-            ).all()
-            for old in existing:
-                session.delete(old)
+            return self._save_violations(rule["id"], lv_document_id, "default", violations)
 
-            for v in violations:
-                session.add(v)
-
-            session.commit()
-            for v in violations:
-                session.refresh(v)
-
-            return violations
-
+    # ------------------------------------------------------------------
+    # Regel 2: Bürgschaft
+    # ------------------------------------------------------------------
     def check_buergschaft(self, project_id: str = "default") -> list[RuleViolation]:
-        """
-        Prüft Regel § 17 Abs. 1 VOB/B: Bürgschaft.
-
-        STUB: Wir prüfen, ob ein Vertragsdokument existiert, das
-        'bürgschaft' oder 'sicherheit' oder 'sicherheitsleistung' erwähnt.
-        Wenn ja, erzeugen wir eine RuleViolation mit severity='gelb'
-        (manuell prüfen), weil wir keine automatische Bürgschafts-Erkennung
-        haben (Kunde muss Bürgschafts-Dokument liefern).
-
-        Später (Phase 7b): Wenn DocumentType.type == 'buergschaft' existiert,
-        dann grün. Sonst rot.
-        """
         rule = self._find_rule("vob_b_17_1_buergschaft_fehlend")
         if rule is None:
             return []
@@ -118,12 +104,10 @@ class RuleService:
 
         with get_session() as session:
             vertrag_docs = session.exec(
-                select(DocumentType)
-                .where(DocumentType.type == "vertrag")
+                select(DocumentType).where(DocumentType.type == "vertrag")
             ).all()
 
             violations: list[RuleViolation] = []
-
             for dt in vertrag_docs:
                 doc = session.get(Document, dt.document_id)
                 if doc is None or doc.project_id != project_id:
@@ -141,7 +125,6 @@ class RuleService:
                 buergschaft_doc = session.exec(
                     select(DocumentType).where(DocumentType.type == required_doc_type)
                 ).first()
-
                 if buergschaft_doc is not None:
                     continue
 
@@ -153,7 +136,7 @@ class RuleService:
                     f"{rule['explanation']}"
                 )
 
-                violation = RuleViolation(
+                violations.append(RuleViolation(
                     project_id=project_id,
                     lv_document_id=dt.document_id,
                     rule_id=rule["id"],
@@ -163,49 +146,24 @@ class RuleService:
                     lv_position_id=None,
                     comparison_result_id=None,
                     reason=reason,
-                )
-                violations.append(violation)
+                ))
 
-            existing = session.exec(
-                select(RuleViolation)
-                .where(RuleViolation.project_id == project_id)
-                .where(RuleViolation.rule_id == rule["id"])
-            ).all()
-            for old in existing:
-                session.delete(old)
+            return self._save_violations(rule["id"], "", project_id, violations)
 
-            for v in violations:
-                session.add(v)
-
-            session.commit()
-            for v in violations:
-                session.refresh(v)
-
-            return violations
-
+    # ------------------------------------------------------------------
+    # Regel 3: Nachtragsfrist
+    # ------------------------------------------------------------------
     def check_nachtragsfrist(self, project_id: str = "default") -> list[RuleViolation]:
-        """
-        Prüft Regel § 2 Abs. 5 VOB/B: Nachtragsfrist.
-
-        STUB: Wir prüfen, ob ein Dokument als 'nachtrag' klassifiziert ist.
-        Wenn ja, erzeugen wir eine RuleViolation mit severity='gelb'
-        (manuell prüfen, ob Freigabe + 30-Tage-Vorlauf eingehalten).
-
-        Später (Phase 7b): Wenn DocumentType ein Feld 'freigegeben' bekommt,
-        können wir das exakt prüfen.
-        """
         rule = self._find_rule("vob_b_2_5_nachtragsfrist_fehlend")
         if rule is None:
             return []
 
         with get_session() as session:
             nachtrag_docs = session.exec(
-                select(DocumentType)
-                .where(DocumentType.type == "nachtrag")
+                select(DocumentType).where(DocumentType.type == "nachtrag")
             ).all()
 
             violations: list[RuleViolation] = []
-
             for dt in nachtrag_docs:
                 doc = session.get(Document, dt.document_id)
                 if doc is None or doc.project_id != project_id:
@@ -218,7 +176,7 @@ class RuleService:
                     f"{rule['explanation']}"
                 )
 
-                violation = RuleViolation(
+                violations.append(RuleViolation(
                     project_id=project_id,
                     lv_document_id=dt.document_id,
                     rule_id=rule["id"],
@@ -228,34 +186,14 @@ class RuleService:
                     lv_position_id=None,
                     comparison_result_id=None,
                     reason=reason,
-                )
-                violations.append(violation)
+                ))
 
-            existing = session.exec(
-                select(RuleViolation)
-                .where(RuleViolation.project_id == project_id)
-                .where(RuleViolation.rule_id == rule["id"])
-            ).all()
-            for old in existing:
-                session.delete(old)
+            return self._save_violations(rule["id"], "", project_id, violations)
 
-            for v in violations:
-                session.add(v)
-
-            session.commit()
-            for v in violations:
-                session.refresh(v)
-
-            return violations
-
+    # ------------------------------------------------------------------
+    # Regel 4: Sicherheitseinbehalt
+    # ------------------------------------------------------------------
     def check_sicherheitseinbehalt(self, project_id: str = "default") -> list[RuleViolation]:
-        """
-        Prüft Regel § 17 Abs. 6 VOB/B: Sicherheitseinbehalt > 5 %.
-
-        Liest alle InvoiceSummary-Einträge für das Projekt.
-        Für jede Rechnung mit sicherheit_prozent > max_pct:
-        Erzeugt eine RuleViolation mit severity='rot'.
-        """
         rule = self._find_rule("vob_b_17_6_sicherheit_max_5pct")
         if rule is None:
             return []
@@ -267,84 +205,335 @@ class RuleService:
             summaries = session.exec(select(InvoiceSummary)).all()
 
             violations: list[RuleViolation] = []
-
             for s in summaries:
                 doc = session.get(Document, s.document_id)
                 if doc is None or doc.project_id != project_id:
                     continue
 
                 sicherheit = getattr(s, field, None)
-                if sicherheit is None:
+                if sicherheit is None or sicherheit <= max_pct:
                     continue
 
-                if sicherheit > max_pct:
-                    reason = (
-                        f"Sicherheitseinbehalt {sicherheit:.1f} % "
-                        f"überschreitet die Grenze von {max_pct:.1f} %. "
-                        f"{rule['explanation']}"
-                    )
+                reason = (
+                    f"Sicherheitseinbehalt {sicherheit:.1f} % "
+                    f"überschreitet die Grenze von {max_pct:.1f} %. "
+                    f"{rule['explanation']}"
+                )
 
-                    violation = RuleViolation(
-                        project_id=project_id,
-                        lv_document_id=s.document_id,
-                        rule_id=rule["id"],
-                        rule_name=rule["name"],
-                        paragraph=rule["paragraph"],
-                        severity=rule["severity"],
-                        lv_position_id=None,
-                        comparison_result_id=None,
-                        reason=reason,
-                    )
-                    violations.append(violation)
+                violations.append(RuleViolation(
+                    project_id=project_id,
+                    lv_document_id=s.document_id,
+                    rule_id=rule["id"],
+                    rule_name=rule["name"],
+                    paragraph=rule["paragraph"],
+                    severity=rule["severity"],
+                    lv_position_id=None,
+                    comparison_result_id=None,
+                    reason=reason,
+                ))
 
-            existing = session.exec(
-                select(RuleViolation)
-                .where(RuleViolation.project_id == project_id)
-                .where(RuleViolation.rule_id == rule["id"])
+            return self._save_violations(rule["id"], "", project_id, violations)
+
+    # ------------------------------------------------------------------
+    # Regel 5: Zahlungsfrist 30 Tage
+    # ------------------------------------------------------------------
+    def check_zahlungsfrist(self, project_id: str = "default") -> list[RuleViolation]:
+        rule = self._find_rule("vob_b_16_1_zahlungsfrist_30_tage")
+        if rule is None:
+            return []
+
+        max_tage = float(rule["trigger"]["max_tage"])
+        field = rule["trigger"]["field"]
+
+        with get_session() as session:
+            summaries = session.exec(select(InvoiceSummary)).all()
+            violations: list[RuleViolation] = []
+
+            for s in summaries:
+                doc = session.get(Document, s.document_id)
+                if doc is None or doc.project_id != project_id:
+                    continue
+
+                frist = getattr(s, field, None)
+                if frist is None or frist <= max_tage:
+                    continue
+
+                reason = (
+                    f"Zahlungsfrist {frist:.0f} Tage "
+                    f"überschreitet die Grenze von {max_tage:.0f} Tagen. "
+                    f"{rule['explanation']}"
+                )
+
+                violations.append(RuleViolation(
+                    project_id=project_id,
+                    lv_document_id=s.document_id,
+                    rule_id=rule["id"],
+                    rule_name=rule["name"],
+                    paragraph=rule["paragraph"],
+                    severity=rule["severity"],
+                    lv_position_id=None,
+                    comparison_result_id=None,
+                    reason=reason,
+                ))
+
+            return self._save_violations(rule["id"], "", project_id, violations)
+
+    # ------------------------------------------------------------------
+    # Regel 6: Verzugszinsen
+    # ------------------------------------------------------------------
+    def check_verzugszinsen(self, project_id: str = "default") -> list[RuleViolation]:
+        rule = self._find_rule("vob_b_16_3_verzugszinsen")
+        if rule is None:
+            return []
+
+        min_tage = float(rule["trigger"]["min_tage"])
+        field = rule["trigger"]["field"]
+
+        with get_session() as session:
+            summaries = session.exec(select(InvoiceSummary)).all()
+            violations: list[RuleViolation] = []
+
+            for s in summaries:
+                doc = session.get(Document, s.document_id)
+                if doc is None or doc.project_id != project_id:
+                    continue
+
+                verzug = getattr(s, field, None)
+                if verzug is None or verzug < min_tage:
+                    continue
+
+                reason = (
+                    f"Zahlungsverzug {verzug:.0f} Tage. "
+                    f"{rule['explanation']}"
+                )
+
+                violations.append(RuleViolation(
+                    project_id=project_id,
+                    lv_document_id=s.document_id,
+                    rule_id=rule["id"],
+                    rule_name=rule["name"],
+                    paragraph=rule["paragraph"],
+                    severity=rule["severity"],
+                    lv_position_id=None,
+                    comparison_result_id=None,
+                    reason=reason,
+                ))
+
+            return self._save_violations(rule["id"], "", project_id, violations)
+
+    # ------------------------------------------------------------------
+    # Regel 7: Bedenkenhinweis
+    # ------------------------------------------------------------------
+    def check_bedenkenhinweis(self, project_id: str = "default") -> list[RuleViolation]:
+        rule = self._find_rule("vob_b_4_7_bedenkenhinweis")
+        if rule is None:
+            return []
+
+        keywords = [k.lower() for k in rule["trigger"]["requires_keyword_in_document"]["keywords"]]
+
+        with get_session() as session:
+            vertrag_docs = session.exec(
+                select(DocumentType).where(DocumentType.type == "vertrag")
             ).all()
-            for old in existing:
-                session.delete(old)
+            violations: list[RuleViolation] = []
 
-            for v in violations:
-                session.add(v)
+            for dt in vertrag_docs:
+                doc = session.get(Document, dt.document_id)
+                if doc is None or doc.project_id != project_id:
+                    continue
 
-            session.commit()
-            for v in violations:
-                session.refresh(v)
+                pages = session.exec(
+                    select(DocumentPage).where(DocumentPage.document_id == dt.document_id)
+                ).all()
+                combined_text = "\n".join(p.text.lower() for p in pages)
 
-            return violations
+                found = [k for k in keywords if k in combined_text]
+                if not found:
+                    continue
 
-    def check_all(
-        self,
-        lv_document_id: str,
-        project_id: str = "default",
-    ) -> list[RuleViolation]:
-        """
-        Führt alle Regel-Prüfungen aus.
+                reason = (
+                    f"Im Vertrag sind folgende Begriffe erwähnt: "
+                    f"{', '.join(found)}. Bitte prüfen. "
+                    f"{rule['explanation']}"
+                )
 
-        - Regel 1 (Mengenabweichung): pro LV-Dokument.
-        - Regel 2 (Bürgschaft): projektweit.
-        - Regel 3 (Nachtragsfrist): projektweit.
-        - Regel 4 (Sicherheitseinbehalt): projektweit.
-        Speichert alle RuleViolations und gibt sie kombiniert zurück.
-        """
+                violations.append(RuleViolation(
+                    project_id=project_id,
+                    lv_document_id=dt.document_id,
+                    rule_id=rule["id"],
+                    rule_name=rule["name"],
+                    paragraph=rule["paragraph"],
+                    severity=rule["severity"],
+                    lv_position_id=None,
+                    comparison_result_id=None,
+                    reason=reason,
+                ))
+
+            return self._save_violations(rule["id"], "", project_id, violations)
+
+    # ------------------------------------------------------------------
+    # Regel 8: Mängelhaftung
+    # ------------------------------------------------------------------
+    def check_maengelhaftung(self, project_id: str = "default") -> list[RuleViolation]:
+        rule = self._find_rule("vob_b_13_4_maengelhaftung_4_jahre")
+        if rule is None:
+            return []
+
+        keywords = [k.lower() for k in rule["trigger"]["requires_keyword_in_document"]["keywords"]]
+
+        with get_session() as session:
+            vertrag_docs = session.exec(
+                select(DocumentType).where(DocumentType.type == "vertrag")
+            ).all()
+            violations: list[RuleViolation] = []
+
+            for dt in vertrag_docs:
+                doc = session.get(Document, dt.document_id)
+                if doc is None or doc.project_id != project_id:
+                    continue
+
+                pages = session.exec(
+                    select(DocumentPage).where(DocumentPage.document_id == dt.document_id)
+                ).all()
+                combined_text = "\n".join(p.text.lower() for p in pages)
+
+                found = [k for k in keywords if k in combined_text]
+                if not found:
+                    continue
+
+                reason = (
+                    f"Im Vertrag sind folgende Begriffe erwähnt: "
+                    f"{', '.join(found)}. Bitte prüfen, ob die Mängelhaftung "
+                    f"von 4 Jahren abweicht. "
+                    f"{rule['explanation']}"
+                )
+
+                violations.append(RuleViolation(
+                    project_id=project_id,
+                    lv_document_id=dt.document_id,
+                    rule_id=rule["id"],
+                    rule_name=rule["name"],
+                    paragraph=rule["paragraph"],
+                    severity=rule["severity"],
+                    lv_position_id=None,
+                    comparison_result_id=None,
+                    reason=reason,
+                ))
+
+            return self._save_violations(rule["id"], "", project_id, violations)
+
+    # ------------------------------------------------------------------
+    # Regel 9: Stundenlohn
+    # ------------------------------------------------------------------
+    def check_stundenlohn(self, project_id: str = "default") -> list[RuleViolation]:
+        rule = self._find_rule("vob_b_15_stundenlohn_nachweis")
+        if rule is None:
+            return []
+
+        keywords = [k.lower() for k in rule["trigger"]["requires_keyword_in_document"]["keywords"]]
+
+        with get_session() as session:
+            vertrag_docs = session.exec(
+                select(DocumentType).where(DocumentType.type == "vertrag")
+            ).all()
+            violations: list[RuleViolation] = []
+
+            for dt in vertrag_docs:
+                doc = session.get(Document, dt.document_id)
+                if doc is None or doc.project_id != project_id:
+                    continue
+
+                pages = session.exec(
+                    select(DocumentPage).where(DocumentPage.document_id == dt.document_id)
+                ).all()
+                combined_text = "\n".join(p.text.lower() for p in pages)
+
+                found = [k for k in keywords if k in combined_text]
+                if not found:
+                    continue
+
+                reason = (
+                    f"Im Vertrag sind folgende Begriffe erwähnt: "
+                    f"{', '.join(found)}. Bitte Stundenzettel prüfen. "
+                    f"{rule['explanation']}"
+                )
+
+                violations.append(RuleViolation(
+                    project_id=project_id,
+                    lv_document_id=dt.document_id,
+                    rule_id=rule["id"],
+                    rule_name=rule["name"],
+                    paragraph=rule["paragraph"],
+                    severity=rule["severity"],
+                    lv_position_id=None,
+                    comparison_result_id=None,
+                    reason=reason,
+                ))
+
+            return self._save_violations(rule["id"], "", project_id, violations)
+
+    # ------------------------------------------------------------------
+    # Regel 10: Schlussrechnung Frist
+    # ------------------------------------------------------------------
+    def check_schlussrechnung_frist(self, project_id: str = "default") -> list[RuleViolation]:
+        rule = self._find_rule("vob_b_16_3_schlussrechnung_frist")
+        if rule is None:
+            return []
+
+        max_tage = float(rule["trigger"]["max_tage"])
+        field = rule["trigger"]["field"]
+
+        with get_session() as session:
+            summaries = session.exec(select(InvoiceSummary)).all()
+            violations: list[RuleViolation] = []
+
+            for s in summaries:
+                doc = session.get(Document, s.document_id)
+                if doc is None or doc.project_id != project_id:
+                    continue
+
+                frist = getattr(s, field, None)
+                if frist is None or frist <= max_tage:
+                    continue
+
+                reason = (
+                    f"Schlussrechnung nach {frist:.0f} Tagen eingereicht "
+                    f"(Grenze: {max_tage:.0f} Tage). "
+                    f"{rule['explanation']}"
+                )
+
+                violations.append(RuleViolation(
+                    project_id=project_id,
+                    lv_document_id=s.document_id,
+                    rule_id=rule["id"],
+                    rule_name=rule["name"],
+                    paragraph=rule["paragraph"],
+                    severity=rule["severity"],
+                    lv_position_id=None,
+                    comparison_result_id=None,
+                    reason=reason,
+                ))
+
+            return self._save_violations(rule["id"], "", project_id, violations)
+
+    # ------------------------------------------------------------------
+    # Alle Regeln
+    # ------------------------------------------------------------------
+    def check_all(self, lv_document_id: str, project_id: str = "default") -> list[RuleViolation]:
         violations: list[RuleViolation] = []
         violations.extend(self.check_mengenabweichung(lv_document_id))
         violations.extend(self.check_buergschaft(project_id))
         violations.extend(self.check_nachtragsfrist(project_id))
         violations.extend(self.check_sicherheitseinbehalt(project_id))
+        violations.extend(self.check_zahlungsfrist(project_id))
+        violations.extend(self.check_verzugszinsen(project_id))
+        violations.extend(self.check_bedenkenhinweis(project_id))
+        violations.extend(self.check_maengelhaftung(project_id))
+        violations.extend(self.check_stundenlohn(project_id))
+        violations.extend(self.check_schlussrechnung_frist(project_id))
         return violations
 
     def list_violations(self, lv_document_id: str) -> list[RuleViolation]:
-        """
-        Liest alle gespeicherten RuleViolations für das Projekt des
-        angegebenen Dokuments.
-
-        Wir nutzen den project_id des LV-Dokuments, um ALLE Violations
-        im Projekt zu lesen - nicht nur die mit dieser lv_document_id.
-        Grund: Projektweite Regeln (Bürgschaft, Sicherheit) speichern
-        Violations unter der Quelldokument-ID (z.B. Rechnungs-ID).
-        """
         with get_session() as session:
             doc = session.get(Document, lv_document_id)
             if doc is None:
