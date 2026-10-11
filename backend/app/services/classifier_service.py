@@ -13,20 +13,67 @@ class ClassifierService:
     """Klassifiziert Dokumente per regelbasierter Schlüsselwortzählung."""
 
     # Schlüsselwörter je Dokumenttyp. Die Treffer werden case-insensitive gezählt.
+    # Gewichtete Schluesselwoerter je Dokumenttyp.
+    # Format: {typ: [(keyword, weight), ...]}
+    # Hohe Gewichte (10+) = eindeutige Identifikatoren
+    # Niedrige Gewichte (1-3) = generische Begriffe
     KEYWORDS = {
-        "lv": ["leistungsverzeichnis", "oz", "pos.", "menge", "einheitspreis", "ep", "gp"],
-        "rechnung": ["rechnung", "rechnungsnummer", "netto", "brutto", "mwst", "zahlbar"],
-        "aufmass": ["aufmaß", "aufmass", "länge", "breite", "höhe", "fläche"],
-        "nachtrag": ["nachtrag", "nachtragsvereinbarung", "zusatzauftrag"],
-        "vertrag": ["vertrag", "vereinbarung", "vob", "bgb", "parteien"],
+        "lv": [
+            ("leistungsverzeichnis", 15),
+            ("lv ", 8),
+            ("lv-", 8),
+            ("pos.", 2),
+            ("einheitspreis", 5),
+            ("oz", 1),           # zu generisch
+            ("menge", 1),        # zu generisch
+            ("ep", 1),           # zu generisch
+            ("gp", 1),           # zu generisch
+        ],
+        "rechnung": [
+            ("rechnung", 15),
+            ("rechnungsnummer", 15),
+            ("abschlagsrechnung", 15),
+            ("netto", 5),
+            ("brutto", 5),
+            ("mwst", 5),
+            ("umsatzsteuer", 5),
+            ("zahlbar", 5),
+            ("zahlungsbedingungen", 8),
+            ("forderungsbetrag", 8),
+        ],
+        "aufmass": [
+            ("aufmaß", 15),
+            ("aufmass", 15),
+            ("aufmaßblatt", 15),
+            ("aufmaß zur", 10),
+            ("länge", 3),
+            ("breite", 3),
+            ("höhe", 3),
+            ("fläche", 3),
+        ],
+        "nachtrag": [
+            ("nachtrag", 15),
+            ("nachtragsvereinbarung", 15),
+            ("nachtragsauftrag", 15),
+            ("zusatzauftrag", 15),
+        ],
+        "vertrag": [
+            ("vertrag", 12),
+            ("vereinbarung", 8),
+            ("vob", 5),
+            ("bgb", 5),
+            ("parteien", 5),
+            ("auftraggeber", 3),
+            ("auftragnehmer", 3),
+        ],
         "buergschaft": [
-            "bürgschaft",
-            "bürgschein",
-            "selbstschuldnerisch",
-            "einrede der vorausklage",
-            "bürgschaftssumme",
-            "bürgschaftserklärung",
-            "bürgschaftsforderung",
+            ("bürgschaft", 15),
+            ("bürgschein", 15),
+            ("selbstschuldnerisch", 15),
+            ("einrede der vorausklage", 15),
+            ("bürgschaftssumme", 15),
+            ("bürgschaftserklärung", 15),
+            ("bürgschaftsforderung", 15),
         ],
         "sonstiges": [],
     }
@@ -45,11 +92,11 @@ class ClassifierService:
             reason_parts: dict[str, list[str]] = {document_type: [] for document_type in self.KEYWORDS}
 
             for document_type, keywords in self.KEYWORDS.items():
-                for keyword in keywords:
+                for keyword, weight in keywords:
                     count = combined_text.count(keyword.lower())
                     if count > 0:
-                        hit_counts[document_type] += count
-                        reason_parts[document_type].append(f"{keyword}: {count}")
+                        hit_counts[document_type] += count * weight
+                        reason_parts[document_type].append(f"{keyword}({weight}): {count}")
 
             total_hits = sum(hit_counts.values())
             if total_hits == 0:

@@ -12,6 +12,9 @@ from app.db import get_session
 from app.models.document import Document
 from app.models.document_type import DocumentType
 from app.models.lv_position import LVPosition
+from app.models.aufmass_position import AufmassPosition
+from app.models.rechnung_position import RechnungPosition
+from app.models.nachtrag_position import NachtragPosition
 
 
 class ExcelImportService:
@@ -83,6 +86,17 @@ class ExcelImportService:
         except ValueError:
             return None
 
+
+
+    def _get_position_class(self, doc_type: str):
+        """Liefert die passende Position-Klasse je nach Dokumenttyp."""
+        if doc_type == "aufmass":
+            return AufmassPosition
+        if doc_type == "rechnung":
+            return RechnungPosition
+        if doc_type == "nachtrag":
+            return NachtragPosition
+        return LVPosition  # Standard + lv
 
     def _detect_document_type(self, filename: str) -> str:
         """Erkennt den Dokumenttyp aus dem Dateinamen."""
@@ -162,8 +176,9 @@ class ExcelImportService:
             if "total_price" in columns and columns["total_price"] < len(row):
                 total_price = self._parse_number(row[columns["total_price"]])
 
+            position_class = self._get_position_class(self._detect_document_type(file.filename or ""))
             positions.append(
-                LVPosition(
+                position_class(
                     document_id=document_id,
                     oz=oz,
                     description=description,
@@ -175,6 +190,10 @@ class ExcelImportService:
                     source_text=f"Excel Zeile {row_idx}",
                 )
             )
+
+        print(f"[EXCEL] Positionen geparst: {len(positions)}")
+        for p in positions[:5]:
+            print(f"[EXCEL]   {p.oz} | {p.description} | {p.quantity} | {p.unit}")
 
         if not positions:
             raise HTTPException(
@@ -208,7 +227,9 @@ class ExcelImportService:
                 reason=f"Excel-Import (erkannt aus Dateiname: {file.filename})",
             ))
 
+            print(f"[EXCEL] Vor commit: {len(positions)} Positionen in Session")
             session.commit()
+            print(f"[EXCEL] Nach commit: gespeichert")
             session.refresh(document)
 
         return document, len(positions)

@@ -155,6 +155,13 @@ def list_document_pages(document_id: str) -> list[DocumentPage]:
 
 @app.post("/api/v1/documents/{document_id}/classify", response_model=DocumentType)
 def classify_document(document_id: str) -> DocumentType:
+    """Klassifiziert ein Dokument. Fuer Excel-Dateien wird der bereits
+    gesetzte Typ (aus dem Dateinamen) beibehalten."""
+    # Pruefen, ob ein DocumentType schon existiert
+    existing = classifier_service.get_type(document_id)
+    if existing is not None and "Excel-Import" in (existing.reason or ""):
+        # Excel-Import hat den Typ schon gesetzt -> beibehalten
+        return existing
     return classifier_service.classify(document_id)
 
 
@@ -291,11 +298,6 @@ def compare_document(
     rechnung_document_id: str | None = None,
     aufmass_document_id: str | None = None,
 ) -> list[ComparisonResult]:
-    # Erst LV-Positionen frisch extrahieren, damit lv_position_id aktuell ist.
-    try:
-        lv_extractor_service.extract(lv_document_id)
-    except Exception:
-        pass
     return comparison_service.compare(
         lv_document_id=lv_document_id,
         rechnung_document_id=rechnung_document_id,

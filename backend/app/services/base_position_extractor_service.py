@@ -136,6 +136,21 @@ class BasePositionExtractorService(ABC, Generic[T]):
     def _parse_german_float(self, text: str) -> float | None:
         return self._parse_decimal_value(text)
 
+    def _is_date_oz(self, oz_value: str) -> bool:
+        """Prueft, ob eine OZ wie ein Datum aussieht (z.B. 13.02.2025)."""
+        if not oz_value:
+            return False
+        normalized = oz_value.rstrip(".")
+        parts = normalized.split(".")
+        if len(parts) == 3 and len(parts[-1]) == 4:
+            try:
+                day, month, year = int(parts[0]), int(parts[1]), int(parts[2])
+                if 1 <= day <= 31 and 1 <= month <= 12 and 1900 <= year <= 2100:
+                    return True
+            except ValueError:
+                pass
+        return False
+
     def _is_date(self, line: str) -> bool:
         return bool(self._DATE_PATTERN.match(line.strip()))
 
@@ -150,102 +165,80 @@ class BasePositionExtractorService(ABC, Generic[T]):
     # ------------------------------------------------------------------
 
     def _parse_pipe_format(self, document_id: str, page_number: int, page_text: str) -> list[T]:
-        """Parst Pipe-getrennte Positionen: OZ | Beschr | Menge | Einheit | EP | GP"""
+        """Parst Pipe-getrennte Positionen zeilenweise.
+
+        Erwartet pro Zeile: OZ | Beschreibung | Menge | Einheit | EP | GP
+        Die OZ kann auch in Spalte 2 stehen (nach einem fuehrenden "|").
+        """
         if not page_text or "|" not in page_text:
             return []
 
         target_class = self._get_target_class()
         positions: list[T] = []
 
-        # 1) Normalisieren
         text = page_text.replace("\xa0", " ").replace("\u2007", " ").replace("\u202f", " ")
-        text = text.replace("\n", " ")
-        text = re.sub(r"\s+", " ", text).strip()
 
-        # 2) Präfixe entfernen (auch mehrfach)
-        previous = None
-        while previous != text:
-            previous = text
-            text = re.sub(
-                r"^\s*(?:LV|TEST|VERTRAG|RECHNUNG|AUFMASS|NACHTRAG|LV[- ]?TEST)\b[\s:.\-]*",
-                "",
-                text,
-                flags=re.IGNORECASE,
-            ).strip()
-
-        # 3) Datum als OZ erkennen
-        def is_date_oz(oz_value: str) -> bool:
-            normalized = oz_value.rstrip(".")
-            parts = normalized.split(".")
-            if len(parts) == 3 and len(parts[-1]) == 4:
-                try:
-                    day, month, year = int(parts[0]), int(parts[1]), int(parts[2])
-                    if 1 <= day <= 31 and 1 <= month <= 12 and 1900 <= year <= 2100:
-                        return True
-                except ValueError:
-                    pass
-            return False
-
-        # 4) Alle OZ-Vorkommen finden
-        matches = list(self._PIPE_OZ_PATTERN.finditer(text))
-        if not matches:
-            return []
-
-        # 5) Blöcke bilden
-        for index, match in enumerate(matches):
-            oz_raw = match.group("oz").strip()
-
-            # Datum als OZ verwerfen
-            if is_date_oz(oz_raw):
+        for raw_line in text.splitlines():
+            line = raw_line.strip()
+            if not line or "|" not in line:
                 continue
 
-            start = match.start()
-            end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
-            block = text[start:end].strip()
-            if not block:
+            # Header/Trennzeile ueberspringen
+            if re.match(r"^\s*(?:Pos\.?|OZ)\s*\|", line, re.IGNORECASE):
+                continue
+            if re.match(r"^[\s\-\|]+$", line):
                 continue
 
-            # 6) An "|" splitten
-            raw_columns = block.split("|")
+            # Praefixe entfernen
+            previous = None
+            while previous != line:
+                previous = line
+                line = re.sub(
+                    r"^\s*(?:LV|TEST|VERTRAG|RECHNUNG|AUFMASS|NACHTRAG|LV[- ]?TEST)\b[\s:.\-]*",
+                    "",
+                    line,
+                    flags=re.IGNORECASE,
+                ).strip()
+
+            # An "|" splitten
+            raw_columns = line.split("|")
             columns = [c.strip() for c in raw_columns]
 
-            if len(columns) < 6:
+            # Fuehrende leere Spalten entfernen
+            while columns and not columns[0]:
+                columns.pop(0)
+
+            if len(columns) < 3:
                 continue
 
-            oz = columns[0].strip()
-            description = columns[1].strip()
-            menge_raw = columns[2].strip()
-            einheit = columns[3].strip()
-            ep_raw = columns[4].strip()
-            gp_raw = columns[5].strip()
+            # Erste Spalte muss eine OZ sein
+            oz = columns[0]
+            if not re.match(r"^\d{1,2}\.\d{1,2}(?:\.\d{1,2}){0,2}\.?$", oz):
+                continue
 
-            # 7) OZ aus Match nehmen (sauberer als Spalte 0)
-            oz = oz_raw
+            # Datum als OZ verwerfen
+            if self._is_date_oz(oz):
+                continue
 
-            # 8) GP: OCR-Müll am Ende abschneiden
-            gp_match = re.match(
-                r"^\s*([+-]?(?:\d{1,3}(?:\.\d{3})*|\d+)(?:,\d+)?)",
-                gp_raw,
-            )
-            if gp_match:
-                gp_raw = gp_match.group(1)
+            description = columns[1] if len(columns) > 1 else ""
+            menge_raw = columns[2] if len(columns) > 2 else ""
+            einheit = columns[3] if len(columns) > 3 else ""
+            ep_raw = columns[4] if len(columns) > 4 else ""
+            gp_raw = columns[5] if len(columns) > 5 else ""
 
-            # 9) Beschreibung prüfen
             if not description:
                 continue
             if len(description) > 250:
                 continue
 
-            # 10) Zahlen parsen
             menge = self._parse_decimal_value(menge_raw)
             ep = self._parse_decimal_value(ep_raw)
             gp = self._parse_decimal_value(gp_raw)
 
-            # 11) Titel/Überschriften verwerfen
+            # Titel/UEberschriften verwerfen (keine Zahlen)
             if menge is None and ep is None and gp is None:
                 continue
 
-            # 12) Position bauen
             positions.append(
                 target_class(
                     document_id=document_id,
@@ -256,21 +249,17 @@ class BasePositionExtractorService(ABC, Generic[T]):
                     unit_price=ep,
                     total_price=gp,
                     page_number=page_number,
-                    source_text=block,
+                    source_text=line,
                 )
             )
 
-        # 13) Debug
+        # Debug
         for p in positions:
             print(
-                f"[PIPE] {p.oz} | {p.description} | {p.quantity} | "
+                f"[PIPE] {p.oz} | {p.description[:40]} | {p.quantity} | "
                 f"{p.unit} | {p.unit_price} | {p.total_price}"
             )
         return positions
-
-    # ------------------------------------------------------------------
-    # Format 5 (Aufmaß)
-    # ------------------------------------------------------------------
 
     def _looks_like_format5(self, lines: list[str]) -> bool:
         for i, line in enumerate(lines):
