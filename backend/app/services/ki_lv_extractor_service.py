@@ -61,9 +61,16 @@ class KiLvExtractorService:
 
             # KI-Parsing pro Seite
             positions: list[LVPosition] = []
+            failed_pages: list[int] = []
             for page in pages:
                 print(f"[KI] Verarbeite Seite {page.page_number}...")
-                parsed = ki_service.parse_lv_positions(page.text)
+                try:
+                    parsed = ki_service.parse_lv_positions(page.text)
+                except Exception as exc:
+                    print(f"[KI]   FEHLER auf Seite {page.page_number}: {exc}")
+                    failed_pages.append(page.page_number)
+                    continue
+
                 print(f"[KI]   {len(parsed)} Positionen erkannt")
 
                 for item in parsed:
@@ -95,6 +102,11 @@ class KiLvExtractorService:
                 session.refresh(position)
 
             print(f"[KI] Gesamt: {len(positions)} LV-Positionen gespeichert")
+            if failed_pages:
+                print(
+                    f"[KI] WARNUNG: {len(failed_pages)} Seiten fehlgeschlagen: "
+                    f"{failed_pages}"
+                )
             return positions
 
 

@@ -25,6 +25,7 @@ from app.services.excel_import_service import ExcelImportService
 from app.services.invoice_summary_service import InvoiceSummaryService
 from app.services.lv_extractor_service import LvExtractorService
 from app.services.ki_lv_extractor_service import ki_lv_extractor_service
+from app.services.ki_rechnung_extractor_service import ki_rechnung_extractor_service
 from app.services.nachtrag_extractor_service import NachtragExtractorService
 from app.services.ocr_service import OcrService
 from app.services.rechnung_extractor_service import RechnungExtractorService
@@ -288,6 +289,12 @@ def update_position(position_id: str, update: LVPositionUpdate) -> LVPosition:
 @app.post("/api/v1/documents/{document_id}/extract-rechnung", response_model=list[RechnungPosition])
 def extract_rechnung_positions(document_id: str) -> list[RechnungPosition]:
     return rechnung_extractor_service.extract(document_id)
+
+
+@app.post("/api/v1/documents/{document_id}/extract-rechnung-ki", response_model=list[RechnungPosition])
+def extract_rechnung_positions_ki(document_id: str) -> list[RechnungPosition]:
+    """Extrahiert Rechnungspositionen mit KI (Groq)."""
+    return ki_rechnung_extractor_service.extract(document_id)
 
 
 @app.get("/api/v1/documents/{document_id}/rechnung-positions", response_model=list[RechnungPosition])
