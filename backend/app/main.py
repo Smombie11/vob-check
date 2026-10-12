@@ -24,6 +24,7 @@ from app.services.document_service import DocumentService
 from app.services.excel_import_service import ExcelImportService
 from app.services.invoice_summary_service import InvoiceSummaryService
 from app.services.lv_extractor_service import LvExtractorService
+from app.services.ki_lv_extractor_service import ki_lv_extractor_service
 from app.services.nachtrag_extractor_service import NachtragExtractorService
 from app.services.ocr_service import OcrService
 from app.services.rechnung_extractor_service import RechnungExtractorService
@@ -168,6 +169,28 @@ def classify_document(document_id: str) -> DocumentType:
 @app.post("/api/v1/documents/{document_id}/extract", response_model=list[LVPosition])
 def extract_document_positions(document_id: str) -> list[LVPosition]:
     return lv_extractor_service.extract(document_id)
+
+
+@app.post("/api/v1/documents/{document_id}/extract-ki", response_model=list[LVPosition])
+def extract_document_positions_ki(document_id: str) -> list[LVPosition]:
+    """Extrahiert LV-Positionen mit KI (Groq).
+
+    Nur verfuegbar, wenn GROQ_API_KEY gesetzt ist.
+    """
+    return ki_lv_extractor_service.extract(document_id)
+
+
+@app.get("/api/v1/ki/status")
+def ki_status() -> dict:
+    """Liefert den Status der KI-Integration."""
+    from app.core.config import settings
+    from app.services.ki_service import ki_service
+
+    return {
+        "available": ki_service.is_available,
+        "model": settings.groq_model,
+        "base_url": settings.groq_base_url,
+    }
 
 
 @app.get("/api/v1/documents/{document_id}/positions", response_model=list[LVPosition])

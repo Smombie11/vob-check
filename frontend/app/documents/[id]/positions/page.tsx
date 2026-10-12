@@ -29,6 +29,9 @@ export default function DocumentPositionsPage() {
   const [errorMessage, setErrorMessage] = useState<string>("");
   const [extractLoading, setExtractLoading] = useState<boolean>(false);
   const [extractError, setExtractError] = useState<string>("");
+  const [extractKiLoading, setExtractKiLoading] = useState<boolean>(false);
+  const [extractKiError, setExtractKiError] = useState<string>("");
+  const [extractKiSuccess, setExtractKiSuccess] = useState<boolean>(false);
 
   // Editier-States pro Zelle
   const [editing, setEditing] = useState<{ id: string; field: EditableField } | null>(null);
@@ -102,6 +105,38 @@ export default function DocumentPositionsPage() {
       setExtractError(message);
     } finally {
       setExtractLoading(false);
+    }
+  };
+
+  const handleExtractKi = async () => {
+    if (!documentId) return;
+    setExtractKiLoading(true);
+    setExtractKiError("");
+    setExtractKiSuccess(false);
+
+    try {
+      const response = await fetch(`http://127.0.0.1:8000/api/v1/documents/${documentId}/extract-ki`, {
+        method: "POST",
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text().catch(() => "");
+        let detail = "KI-Extraktion fehlgeschlagen.";
+        try {
+          const parsed = JSON.parse(errorText);
+          if (parsed?.detail) detail = parsed.detail;
+        } catch {}
+        throw new Error(detail);
+      }
+
+      await loadPositions();
+      setExtractKiSuccess(true);
+      setTimeout(() => setExtractKiSuccess(false), 4000);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "KI-Extraktion fehlgeschlagen.";
+      setExtractKiError(message);
+    } finally {
+      setExtractKiLoading(false);
     }
   };
 
@@ -238,21 +273,58 @@ export default function DocumentPositionsPage() {
         <div className="mb-4 flex items-center justify-between gap-4">
           <div>
             <h2 className="text-lg font-semibold text-slate-900">Positionen extrahieren</h2>
-            <p className="text-sm text-slate-600">Extrahiert LV-Positionen aus den OCR-Seiten. Überschreibt vorhandene Positionen.</p>
+            <p className="text-sm text-slate-600">
+              <strong>Extrahieren:</strong> regelbasiert (schnell). <strong>✨ KI-Extraktion:</strong> nutzt Groq zur Erkennung – präziser bei unstrukturierten Dokumenten, dauert ~5–15 s. Beide überschreiben vorhandene Positionen.
+            </p>
           </div>
-          <button
-            type="button"
-            onClick={() => void handleExtract()}
-            disabled={extractLoading}
-            className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 hover:border-slate-400 disabled:cursor-not-allowed disabled:opacity-70"
-          >
-            {extractLoading ? "Wird extrahiert..." : "Extrahieren"}
-          </button>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => void handleExtract()}
+              disabled={extractLoading || extractKiLoading}
+              className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 hover:border-slate-400 disabled:cursor-not-allowed disabled:opacity-70"
+            >
+              {extractLoading ? "Wird extrahiert..." : "Extrahieren"}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handleExtractKi()}
+              disabled={extractLoading || extractKiLoading}
+              className="inline-flex items-center justify-center gap-2 rounded-lg border border-transparent bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70"
+              title="Verwendet die KI (Groq) zur Erkennung der LV-Positionen"
+            >
+              {extractKiLoading ? (
+                <>
+                  <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                  KI analysiert…
+                </>
+              ) : (
+                <>✨ KI-Extraktion</>
+              )}
+            </button>
+          </div>
         </div>
 
         {extractError ? (
           <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
             {extractError}
+          </div>
+        ) : null}
+
+        {extractKiError ? (
+          <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{extractKiError}</div>
+        ) : null}
+
+        {extractKiSuccess ? (
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-700">
+            ✅ KI-Extraktion erfolgreich abgeschlossen.
+          </div>
+        ) : null}
+
+        {extractKiLoading ? (
+          <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-700">
+            🧠 Die KI analysiert die OCR-Seiten… Das kann bis zu 15 Sekunden dauern.
           </div>
         ) : null}
       </section>

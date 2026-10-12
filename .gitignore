@@ -48,3 +48,4 @@ backend/**/*.bak*
 frontend/**/*.bak*
 VOB-Check-Windows/
 *.zip
+.env
