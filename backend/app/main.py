@@ -2,6 +2,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
 from sqlmodel import select
 
 from app.core.config import settings
@@ -26,10 +27,18 @@ from app.services.invoice_summary_service import InvoiceSummaryService
 from app.services.lv_extractor_service import LvExtractorService
 from app.services.ki_lv_extractor_service import ki_lv_extractor_service
 from app.services.ki_rechnung_extractor_service import ki_rechnung_extractor_service
+from app.services.ki_service import ki_service
 from app.services.nachtrag_extractor_service import NachtragExtractorService
 from app.services.ocr_service import OcrService
 from app.services.rechnung_extractor_service import RechnungExtractorService
 from app.services.rule_service import RuleService
+from app.services.settings_service import settings_service
+
+class GroqKeyInput(BaseModel):
+    """Eingabe für einen Groq-API-Key."""
+
+    api_key: str
+
 
 app = FastAPI(title=settings.app_name, version="0.1.0")
 app.add_middleware(
@@ -194,12 +203,69 @@ def ki_status() -> dict:
     }
 
 
+@app.get("/api/v1/settings/groq")
+def get_groq_settings() -> dict:
+    """Liefert den aktuellen Groq-Status (ohne den Key selbst!)."""
+    from app.core.config import settings as app_settings
+
+    key = settings_service.get_groq_api_key()
+    return {
+        "configured": bool(key) or bool(app_settings.groq_api_key),
+        "source": "user" if key else ("fallback" if app_settings.groq_api_key else "none"),
+        "model": app_settings.groq_model,
+    }
+
+
+@app.post("/api/v1/settings/groq")
+def set_groq_key(payload: GroqKeyInput) -> dict:
+    """Speichert den Groq-API-Key in der Datenbank."""
+    key = payload.api_key.strip()
+    if not key:
+        raise HTTPException(status_code=400, detail="API-Key darf nicht leer sein.")
+    if not key.startswith("gsk_"):
+        raise HTTPException(
+            status_code=400,
+            detail="Ungueltiger API-Key. Groq-Keys beginnen mit 'gsk_'.",
+        )
+    settings_service.set_groq_api_key(key)
+    ki_service.reset_client()
+    return {"ok": True, "message": "API-Key gespeichert."}
+
+
+@app.delete("/api/v1/settings/groq")
+def delete_groq_key() -> dict:
+    """Loescht den gespeicherten Groq-API-Key."""
+    settings_service.delete_groq_api_key()
+    ki_service.reset_client()
+    return {"ok": True, "message": "API-Key geloescht."}
+
+
+@app.post("/api/v1/settings/groq/test")
+def test_groq_key() -> dict:
+    """Testet die Verbindung zu Groq mit einem Mini-Aufruf."""
+    if not ki_service.is_available:
+        raise HTTPException(
+            status_code=400,
+            detail="Kein API-Key konfiguriert.",
+        )
+    try:
+        ki_service._chat(
+            system="Du bist ein Test-Assistent.",
+            user="Antworte nur mit dem Wort OK.",
+            max_tokens=10,
+        )
+        return {"ok": True, "message": "Verbindung erfolgreich."}
+    except Exception as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Verbindung fehlgeschlagen: {exc}",
+        )
+
+
 @app.get("/api/v1/documents/{document_id}/positions", response_model=list[LVPosition])
 def list_document_positions(document_id: str) -> list[LVPosition]:
     return lv_extractor_service.list_positions(document_id)
 
-
-from pydantic import BaseModel
 
 class LVPositionUpdate(BaseModel):
     oz: str | None = None

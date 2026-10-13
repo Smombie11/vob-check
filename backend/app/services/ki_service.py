@@ -27,21 +27,30 @@ class KiService:
     @property
     def is_available(self) -> bool:
         """Prueft, ob ein Groq-API-Key konfiguriert ist."""
-        return bool(settings.groq_api_key)
+        from app.services.settings_service import settings_service
+
+        return bool(settings_service.get_groq_api_key() or settings.groq_api_key)
 
     def _get_client(self) -> OpenAI:
         """Liefert den Groq-Client (lazy)."""
         if self._client is None:
-            if not settings.groq_api_key:
+            from app.services.settings_service import settings_service
+
+            api_key = settings_service.get_groq_api_key() or settings.groq_api_key
+            if not api_key:
                 raise RuntimeError(
                     "GROQ_API_KEY ist nicht gesetzt. "
-                    "Bitte in backend/.env eintragen."
+                    "Bitte in den Einstellungen eintragen oder in backend/.env."
                 )
             self._client = OpenAI(
                 base_url=settings.groq_base_url,
-                api_key=settings.groq_api_key,
+                api_key=api_key,
             )
         return self._client
+
+    def reset_client(self) -> None:
+        """Setzt den gecachten Client zurueck (nach Key-Aenderung)."""
+        self._client = None
 
     def _chat(self, system: str, user: str, max_tokens: int = 4000, max_retries: int = 5) -> str:
         """Fuehrt einen Chat-Completion-Aufruf aus (mit Retry bei Rate-Limit)."""

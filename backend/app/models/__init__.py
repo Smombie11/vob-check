@@ -1,5 +1,6 @@
 """Modelle für SQLModel – hier importiert, damit SQLModel sie kennt."""
 
+from app.models.app_setting import AppSetting
 from app.models.aufmass_position import AufmassPosition
 from app.models.comparison_result import ComparisonResult
 from app.models.document import Document
@@ -12,6 +13,7 @@ from app.models.rechnung_position import RechnungPosition
 from app.models.rule_violation import RuleViolation
 
 __all__ = [
+    "AppSetting",
     "AufmassPosition",
     "ComparisonResult",
     "Document",

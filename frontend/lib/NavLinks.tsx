@@ -16,6 +16,7 @@ const LINKS = [
   { href: "nachtrag-positions", label: "Nachtrag", icon: "➕" },
   { href: "comparisons", label: "Prüfung", icon: "⚖️" },
   { href: "rules", label: "Regeln", icon: "📜" },
+  { href: "/settings", label: "⚙️ Einstellungen", icon: "⚙️" },
 ];
 
 export function NavLinks({ documentId }: NavLinksProps) {
@@ -32,7 +33,8 @@ export function NavLinks({ documentId }: NavLinksProps) {
       </Link>
       <span className="mx-1 h-6 w-px bg-slate-200" aria-hidden="true" />
       {LINKS.map((link) => {
-        const href = `/documents/${documentId}/${link.href}`;
+        const isSettingsLink = link.href === "/settings";
+        const href = isSettingsLink ? link.href : `/documents/${documentId}/${link.href}`;
         const isActive = pathname === href;
         return (
           <Link
