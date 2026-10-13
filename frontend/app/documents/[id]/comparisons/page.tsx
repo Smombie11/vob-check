@@ -29,6 +29,13 @@ type LVPositionItem = {
   total_price: number | null;
 };
 
+type DocumentOption = {
+  id: string;
+  filename: string;
+  status: string;
+  uploaded_at: string | null;
+};
+
 export default function DocumentComparisonsPage() {
   const params = useParams<{ id: string }>();
   const documentId = params?.id;
@@ -41,6 +48,13 @@ export default function DocumentComparisonsPage() {
   const [compareError, setCompareError] = useState<string>("");
   const [rechnungId, setRechnungId] = useState<string>("");
   const [aufmassId, setAufmassId] = useState<string>("");
+  const [documentsByType, setDocumentsByType] = useState<{
+    lv: DocumentOption[];
+    rechnung: DocumentOption[];
+    aufmass: DocumentOption[];
+    nachtrag: DocumentOption[];
+    unknown: DocumentOption[];
+  } | null>(null);
 
   const loadComparisons = async () => {
     if (!documentId) {
@@ -100,14 +114,35 @@ export default function DocumentComparisonsPage() {
     }
   };
 
-  useEffect(() => {
-    if (!documentId) {
-      setErrorMessage("Dokument-ID fehlt.");
-      setIsLoading(false);
-      return;
+  const loadDocumentsByType = async () => {
+    try {
+      const response = await fetch("http://127.0.0.1:8000/api/v1/documents/grouped-by-type", {
+        method: "GET",
+      });
+      if (!response.ok) throw new Error("Dokumente konnten nicht geladen werden.");
+      const data = await response.json();
+      setDocumentsByType(data);
+    } catch (error) {
+      console.error("Fehler beim Laden der Dokumente:", error);
     }
+  };
 
-    void Promise.all([loadComparisons(), loadLvPositions()]);
+  useEffect(() => {
+    const handleLoad = async () => {
+      if (!documentId) {
+        setErrorMessage("Dokument-ID fehlt.");
+        setIsLoading(false);
+        return;
+      }
+
+      await Promise.all([
+        loadComparisons(),
+        loadLvPositions(),
+        loadDocumentsByType(),
+      ]);
+    };
+
+    void handleLoad();
   }, [documentId]);
 
   const handleCompare = async () => {
@@ -185,30 +220,46 @@ export default function DocumentComparisonsPage() {
         <div className="mb-4">
           <h2 className="text-lg font-semibold text-slate-900">Vergleich durchführen</h2>
           <p className="text-sm text-slate-600">
-            Vergleicht LV-Positionen mit Rechnung und/oder Aufmaß. Optional: IDs angeben.
+            Wähle eine Rechnung und/oder ein Aufmaß aus. Nur Dokumente mit Status "processed" enthalten bereits extrahierte Positionen.
           </p>
         </div>
 
         <div className="mb-4 grid grid-cols-1 gap-3 md:grid-cols-2">
           <div>
-            <label className="mb-1 block text-sm font-medium text-slate-700">Rechnungs-ID (optional)</label>
-            <input
-              type="text"
+            <label className="mb-1 block text-sm font-medium text-slate-700">
+              Rechnung (optional)
+            </label>
+            <select
               value={rechnungId}
               onChange={(e) => setRechnungId(e.target.value)}
-              placeholder="z. B. 77f03a12-..."
-              className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-700"
-            />
+              className="w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-700"
+            >
+              <option value="">– Keine Rechnung auswählen –</option>
+              {(documentsByType?.rechnung ?? []).map((doc) => (
+                <option key={doc.id} value={doc.id}>
+                  {doc.filename}
+                  {doc.status !== "processed" ? " (nicht extrahiert)" : ""}
+                </option>
+              ))}
+            </select>
           </div>
           <div>
-            <label className="mb-1 block text-sm font-medium text-slate-700">Aufmaß-ID (optional)</label>
-            <input
-              type="text"
+            <label className="mb-1 block text-sm font-medium text-slate-700">
+              Aufmaß (optional)
+            </label>
+            <select
               value={aufmassId}
               onChange={(e) => setAufmassId(e.target.value)}
-              placeholder="z. B. 3fa81536-..."
-              className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-700"
-            />
+              className="w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-700"
+            >
+              <option value="">– Kein Aufmaß auswählen –</option>
+              {(documentsByType?.aufmass ?? []).map((doc) => (
+                <option key={doc.id} value={doc.id}>
+                  {doc.filename}
+                  {doc.status !== "processed" ? " (nicht extrahiert)" : ""}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
 

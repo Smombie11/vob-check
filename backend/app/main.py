@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, Response, UploadFile
@@ -27,6 +28,7 @@ from app.services.invoice_summary_service import InvoiceSummaryService
 from app.services.lv_extractor_service import LvExtractorService
 from app.services.ki_lv_extractor_service import ki_lv_extractor_service
 from app.services.ki_rechnung_extractor_service import ki_rechnung_extractor_service
+from app.services.ki_aufmass_extractor_service import ki_aufmass_extractor_service
 from app.services.ki_service import ki_service
 from app.services.nachtrag_extractor_service import NachtragExtractorService
 from app.services.ocr_service import OcrService
@@ -120,6 +122,44 @@ def list_documents() -> list[Document]:
     return document_service.list(project_id="default")
 
 
+@app.get("/api/v1/documents/grouped-by-type")
+def list_documents_grouped_by_type() -> dict:
+    """Liefert alle Dokumente gruppiert nach Typ (lv, rechnung, aufmass, nachtrag).
+
+    Fuer jede Gruppe: Liste von {id, filename, status, uploaded_at}.
+    Dokumente ohne Klassifikation werden unter 'unknown' gelistet.
+    """
+    with get_session() as session:
+        documents = session.exec(select(Document)).all()
+        types = session.exec(select(DocumentType)).all()
+
+    type_by_doc = {t.document_id: t.type for t in types}
+
+    result: dict[str, list[dict]] = {
+        "lv": [],
+        "rechnung": [],
+        "aufmass": [],
+        "nachtrag": [],
+        "unknown": [],
+    }
+
+    for doc in documents:
+        doc_type = type_by_doc.get(doc.id, "unknown")
+        if doc_type not in result:
+            doc_type = "unknown"
+        result[doc_type].append({
+            "id": doc.id,
+            "filename": doc.filename,
+            "status": doc.status,
+            "uploaded_at": doc.uploaded_at.isoformat() if doc.uploaded_at else None,
+        })
+
+    for key in result:
+        result[key].sort(key=lambda d: d["uploaded_at"] or "", reverse=True)
+
+    return result
+
+
 @app.delete("/api/v1/documents/{document_id}", status_code=204)
 def delete_document(document_id: str) -> Response:
     with get_session() as session:
@@ -176,9 +216,21 @@ def classify_document(document_id: str) -> DocumentType:
     return classifier_service.classify(document_id)
 
 
+def _mark_document_processed(document_id: str) -> None:
+    """Setzt den Status eines Dokuments auf 'processed'."""
+    with get_session() as session:
+        document = session.get(Document, document_id)
+        if document is not None:
+            document.status = "processed"
+            session.add(document)
+            session.commit()
+
+
 @app.post("/api/v1/documents/{document_id}/extract", response_model=list[LVPosition])
 def extract_document_positions(document_id: str) -> list[LVPosition]:
-    return lv_extractor_service.extract(document_id)
+    result = lv_extractor_service.extract(document_id)
+    _mark_document_processed(document_id)
+    return result
 
 
 @app.post("/api/v1/documents/{document_id}/extract-ki", response_model=list[LVPosition])
@@ -187,7 +239,9 @@ def extract_document_positions_ki(document_id: str) -> list[LVPosition]:
 
     Nur verfuegbar, wenn GROQ_API_KEY gesetzt ist.
     """
-    return ki_lv_extractor_service.extract(document_id)
+    result = ki_lv_extractor_service.extract(document_id)
+    _mark_document_processed(document_id)
+    return result
 
 
 @app.get("/api/v1/ki/status")
@@ -354,13 +408,17 @@ def update_position(position_id: str, update: LVPositionUpdate) -> LVPosition:
 
 @app.post("/api/v1/documents/{document_id}/extract-rechnung", response_model=list[RechnungPosition])
 def extract_rechnung_positions(document_id: str) -> list[RechnungPosition]:
-    return rechnung_extractor_service.extract(document_id)
+    result = rechnung_extractor_service.extract(document_id)
+    _mark_document_processed(document_id)
+    return result
 
 
 @app.post("/api/v1/documents/{document_id}/extract-rechnung-ki", response_model=list[RechnungPosition])
 def extract_rechnung_positions_ki(document_id: str) -> list[RechnungPosition]:
     """Extrahiert Rechnungspositionen mit KI (Groq)."""
-    return ki_rechnung_extractor_service.extract(document_id)
+    result = ki_rechnung_extractor_service.extract(document_id)
+    _mark_document_processed(document_id)
+    return result
 
 
 @app.get("/api/v1/documents/{document_id}/rechnung-positions", response_model=list[RechnungPosition])
@@ -370,7 +428,17 @@ def list_rechnung_positions(document_id: str) -> list[RechnungPosition]:
 
 @app.post("/api/v1/documents/{document_id}/extract-aufmass", response_model=list[AufmassPosition])
 def extract_aufmass_positions(document_id: str) -> list[AufmassPosition]:
-    return aufmass_extractor_service.extract(document_id)
+    result = aufmass_extractor_service.extract(document_id)
+    _mark_document_processed(document_id)
+    return result
+
+
+@app.post("/api/v1/documents/{document_id}/extract-aufmass-ki", response_model=list[AufmassPosition])
+def extract_aufmass_positions_ki(document_id: str) -> list[AufmassPosition]:
+    """Extrahiert Aufmasspositionen mit KI (Groq)."""
+    result = ki_aufmass_extractor_service.extract(document_id)
+    _mark_document_processed(document_id)
+    return result
 
 
 @app.get("/api/v1/documents/{document_id}/aufmass-positions", response_model=list[AufmassPosition])
@@ -380,7 +448,9 @@ def list_aufmass_positions(document_id: str) -> list[AufmassPosition]:
 
 @app.post("/api/v1/documents/{document_id}/extract-nachtrag", response_model=list[NachtragPosition])
 def extract_nachtrag_positions(document_id: str) -> list[NachtragPosition]:
-    return nachtrag_extractor_service.extract(document_id)
+    result = nachtrag_extractor_service.extract(document_id)
+    _mark_document_processed(document_id)
+    return result
 
 
 @app.get("/api/v1/documents/{document_id}/nachtrag-positions", response_model=list[NachtragPosition])
