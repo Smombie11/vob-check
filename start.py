@@ -49,6 +49,22 @@ def get_base_dir() -> Path:
     return Path(__file__).resolve().parent
 
 
+def get_version() -> str:
+    """Liest die aktuelle Version aus version.txt (INI-Format)."""
+    base = get_base_dir()
+    version_file = base / "version.txt"
+    if version_file.exists():
+        try:
+            content = version_file.read_text(encoding="utf-8")
+            for line in content.splitlines():
+                line = line.strip()
+                if line.startswith("Number="):
+                    return line.split("=", 1)[1].strip()
+        except Exception:
+            pass
+    return "0.0.0"
+
+
 def setup_paths() -> None:
     """Setzt PATH fuer Node.js, Tesseract, Poppler und importiert app."""
     base = get_base_dir()
@@ -192,6 +208,7 @@ def signal_handler(signum, frame):
 def main() -> int:
     print("=" * 60)
     print("  VOB-Check wird gestartet...")
+    print(f"  Version: {get_version()}")
     print("=" * 60)
 
     signal.signal(signal.SIGINT, signal_handler)

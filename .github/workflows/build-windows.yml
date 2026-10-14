@@ -92,6 +92,21 @@ jobs:
           New-Item -ItemType Directory -Force -Path dist\VOB-Check\_internal\poppler | Out-Null
           Copy-Item -Recurse "$env:POPPLER_PATH\*" dist\VOB-Check\_internal\poppler\
 
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+
+      - name: Build Setup EXE
+        run: |
+          $version = "1.0.0"
+          if (Test-Path version.txt) {
+            $content = Get-Content version.txt -Raw
+            if ($content -match "Number=(.+)") {
+              $version = $matches[1].Trim()
+            }
+          }
+          Write-Host "Building Setup for version $version"
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "installer\VOB-Check.iss"
+
       - name: Create customer README
         run: |
           if ("${{ matrix.variant }}" -eq "test") {
@@ -134,4 +149,11 @@ jobs:
         with:
           name: VOB-Check-${{ matrix.variant }}
           path: VOB-Check-${{ matrix.variant }}-Windows.zip
+          retention-days: 30
+
+      - name: Upload Setup EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: VOB-Check-Setup-${{ matrix.variant }}
+          path: installer\output\VOB-Check-Setup.exe
           retention-days: 30
