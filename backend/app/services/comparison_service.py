@@ -14,11 +14,11 @@ from app.models.rechnung_position import RechnungPosition
 class ComparisonService:
     """Vergleicht LV-Positionen mit Rechnungs- und Aufmaß-Positionen."""
 
-    MENGE_GRUEN_PCT = 2.0
-    MENGE_GELB_PCT = 5.0
-    PREIS_GRUEN_PCT = 0.0
-    PREIS_GELB_PCT = 5.0
-    MENGE_TOLERANCE_PCT = 5.0
+    MENGE_GRUEN_PCT = 5.0    # ≤ 5 % Abweichung → grün
+    MENGE_GELB_PCT = 10.0    # ≤ 10 % Abweichung → gelb; > 10 % → rot
+    PREIS_GRUEN_PCT = 0.0    # EP muss exakt sein → grün
+    PREIS_GELB_PCT = 5.0     # ≤ 5 % Preisabweichung → gelb; > 5 % → rot
+    MENGE_TOLERANCE_PCT = 10.0   # für Vergleiche im Service
     PREIS_TOLERANCE_PCT = 5.0
 
     def _load_lv_positions(self, lv_document_id: str) -> list[LVPosition]:
