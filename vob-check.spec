@@ -25,7 +25,9 @@ binaries = []
 hiddenimports = []
 
 # FastAPI + Uvicorn + SQLModel
-for pkg in ["fastapi", "uvicorn", "sqlmodel", "pydantic", "pydantic_settings", "starlette"]:
+for pkg in ["fastapi", "uvicorn", "sqlmodel", "pydantic",
+            "pydantic_settings", "starlette",
+            "openai", "httpx", "httpcore", "certifi"]:
     try:
         d, b, h = collect_all(pkg)
         datas += d
@@ -48,6 +50,11 @@ for pkg in ["pytesseract", "pdf2image", "fitz", "pymupdf", "openpyxl"]:
 hiddenimports += collect_submodules("app.models")
 hiddenimports += collect_submodules("app.services")
 hiddenimports += collect_submodules("app.rules")
+
+# KI-Pakete explizit (falls collect_all sie nicht erfasst)
+hiddenimports += collect_submodules("openai")
+hiddenimports += collect_submodules("httpx")
+hiddenimports += collect_submodules("httpcore")
 
 # Backend-Quellcode mit einpacken
 datas += [("backend/app", "app")]
