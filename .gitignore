@@ -49,3 +49,5 @@ frontend/**/*.bak*
 VOB-Check-Windows/
 *.zip
 .env
+frontend/tsconfig.tsbuildinfo
+*.tsbuildinfo

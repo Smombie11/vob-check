@@ -295,6 +295,125 @@ class KiService:
 
         return positions
 
+    def parse_aufmass_positions(self, page_text: str) -> list[dict[str, Any]]:
+        """Parst deutsche Bau-Aufmass-Positionen aus einem OCR-Text."""
+        if not page_text or len(page_text.strip()) < 20:
+            return []
+
+        system = (
+            "Du bist ein Parser fuer deutsche Bau-Aufmasse. "
+            "Extrahiere NUR echte Aufmass-Positionen. Eine Position hat IMMER:\n"
+            "- eine OZ der Form '1.2', '3.4.1' (Ziffern, Punkt-getrennt)\n"
+            "- eine kurze Beschreibung (max. 200 Zeichen)\n"
+            "- eine Menge mit Einheit (z.B. '12,5 m2', '3,20 m3', '5 lfd m')\n"
+            "- oft zusaetzlich Laenge x Breite x Hoehe als Formel oder in Spalten\n\n"
+            "Ignoriere komplett:\n"
+            "- Seitennummern, Datumsangaben, Kopf-/Fusszeilen, Adressen\n"
+            "- Titel wie 'Bereich', 'Titel', 'Summe', 'Fortsetzung', 'Eventualposition'\n"
+            "- Zeilen deren 'OZ' eine reine Zahl > 100 ist (Seitennummer)\n"
+            "- Zeilen ohne Menge\n\n"
+            "Berechne die Menge, wenn eine Formel angegeben ist (z.B. "
+            "'2,50 x 3,00 = 7,50 m2' -> quantity=7.5, unit='m2').\n\n"
+            "Wenn Preise fehlen, setze unit_price=null und total_price=null.\n\n"
+            "Antworte NUR mit einem JSON-Array, ohne Erklaerung, ohne Markdown.\n"
+            "Format:\n"
+            "[{\"oz\": \"1.2\", \"description\": \"Wandflaeche KG\", "
+            "\"quantity\": 12.5, \"unit\": \"m2\", "
+            "\"unit_price\": null, \"total_price\": null}, ...]\n\n"
+            "Deutsche Zahlen: 1.234,56 -> 1234.56, 18,50 -> 18.50.\n"
+            "Wenn ein Wert unklar ist: null (nicht 'None', nicht '-')."
+        )
+
+        user = (
+            f"Hier ist der OCR-Text des Aufmasses:\n\n{page_text}\n\n"
+            "Extrahiere alle Aufmass-Positionen."
+        )
+
+        raw = self._chat(system, user, max_tokens=4000)
+
+        json_match = re.search(r"\[.*\]", raw, re.DOTALL)
+        if json_match:
+            raw = json_match.group(0)
+
+        try:
+            data = json.loads(raw)
+        except json.JSONDecodeError:
+            return []
+
+        if not isinstance(data, list):
+            return []
+
+        verbotene_praefixe = (
+            "summe", "bereich ", "titel ", "***", "fortsetzung",
+            "eventualposition", "zwischensumme", "gesamt ", "nur einheitspreis",
+            "vorbemerkung",
+        )
+
+        def _ist_echte_oz(oz: str) -> bool:
+            if not oz:
+                return False
+            oz_clean = oz.strip().rstrip(".")
+            if not oz_clean:
+                return False
+            if oz_clean.isdigit():
+                return False
+            if any(c.isalpha() for c in oz_clean):
+                return True
+            erstes = oz_clean.split(".")[0]
+            if not erstes.isdigit():
+                return False
+            return int(erstes) <= 100
+
+        positions: list[dict[str, Any]] = []
+        for item in data:
+            if not isinstance(item, dict):
+                continue
+
+            oz = str(item.get("oz", "")).strip()
+            if not oz:
+                continue
+
+            description = str(item.get("description", "")).strip()
+            if len(description) < 3:
+                continue
+            if description.lower().startswith(verbotene_praefixe):
+                continue
+
+            positions.append({
+                "oz": oz,
+                "description": description,
+                "quantity": self._to_float(item.get("quantity")),
+                "unit": str(item.get("unit", "")).strip(),
+                "unit_price": self._to_float(item.get("unit_price")),
+                "total_price": self._to_float(item.get("total_price")),
+            })
+
+        gereinigt: list[dict[str, Any]] = []
+        gesehen: set[tuple[str, str]] = set()
+
+        for position in positions:
+            oz_raw = (position.get("oz") or "").strip()
+            desc_raw = (position.get("description") or "").strip()
+
+            if not oz_raw or not desc_raw or len(desc_raw) < 3:
+                continue
+            if not _ist_echte_oz(oz_raw):
+                continue
+            if desc_raw.lower().startswith(verbotene_praefixe):
+                continue
+
+            oz_norm = oz_raw.rstrip(".")
+            key = (oz_norm, desc_raw.lower()[:80])
+            if key in gesehen:
+                continue
+            gesehen.add(key)
+
+            position["oz"] = oz_norm
+            position["description"] = desc_raw
+            gereinigt.append(position)
+
+        return gereinigt
+
     def _to_float(self, value: Any) -> float | None:
         """Wandelt einen Wert in float um (oder None)."""
         if value is None:
