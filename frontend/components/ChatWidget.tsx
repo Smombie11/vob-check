@@ -1,5 +1,6 @@
 'use client';
 
+import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
 type ChatMessage = {
@@ -14,7 +15,10 @@ type ChatWidgetProps = {
   documentId?: string | null;
 };
 
-export function ChatWidget({ documentId }: ChatWidgetProps) {
+export function ChatWidget({ documentId: propDocumentId }: ChatWidgetProps) {
+  const params = useParams<{ id?: string }>();
+  const documentId = propDocumentId ?? params?.id ?? null;
+
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
@@ -96,7 +100,7 @@ export function ChatWidget({ documentId }: ChatWidgetProps) {
       }
 
       const assistantMessage: ChatMessage = await response.json();
-      setMessages((previous) => [...previous.filter((message) => message.id !== optimisticUserMessage.id), ...previous.filter((message) => message.id !== optimisticUserMessage.id), assistantMessage]);
+      setMessages((previous) => [...previous, assistantMessage]);
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : 'Fehler beim Senden der Frage.');
     } finally {
@@ -165,9 +169,10 @@ export function ChatWidget({ documentId }: ChatWidgetProps) {
             <button
               type="button"
               onClick={handleClear}
-              className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs text-slate-600 hover:bg-slate-100"
+              className="flex items-center gap-1 rounded-md border border-red-300 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-red-700 transition hover:bg-red-100"
+              title="Chat-Verlauf löschen"
             >
-              Verlauf löschen
+              🗑️ Löschen
             </button>
           </div>
 
@@ -239,6 +244,15 @@ export function ChatWidget({ documentId }: ChatWidgetProps) {
                 placeholder="Stelle eine Frage..."
                 className="flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-blue-500 focus:bg-white"
               />
+
+              <button
+                type="button"
+                onClick={handleClear}
+                title="Chat-Verlauf löschen"
+                className="flex h-full items-center justify-center rounded-xl border border-red-300 bg-red-50 px-3 text-red-700 transition hover:bg-red-100"
+              >
+                🗑️
+              </button>
 
               <button
                 type="button"
