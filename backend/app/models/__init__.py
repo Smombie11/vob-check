@@ -2,6 +2,7 @@
 
 from app.models.app_setting import AppSetting
 from app.models.aufmass_position import AufmassPosition
+from app.models.chat_message import ChatMessage
 from app.models.comparison_result import ComparisonResult
 from app.models.document import Document
 from app.models.document_page import DocumentPage
@@ -15,6 +16,7 @@ from app.models.rule_violation import RuleViolation
 __all__ = [
     "AppSetting",
     "AufmassPosition",
+    "ChatMessage",
     "ComparisonResult",
     "Document",
     "DocumentPage",

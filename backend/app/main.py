@@ -10,6 +10,7 @@ from app.core.config import settings
 from app.core.license import get_license_status, is_trial_expired
 from app.db import get_session
 from app.models.aufmass_position import AufmassPosition
+from app.models.chat_message import ChatMessage
 from app.models.comparison_result import ComparisonResult
 from app.models.document import Document
 from app.models.document_page import DocumentPage
@@ -20,6 +21,7 @@ from app.models.nachtrag_position import NachtragPosition
 from app.models.rechnung_position import RechnungPosition
 from app.models.rule_violation import RuleViolation
 from app.services.aufmass_extractor_service import AufmassExtractorService
+from app.services.chat_service import chat_service
 from app.services.classifier_service import ClassifierService
 from app.services.comparison_service import ComparisonService
 from app.services.document_service import DocumentService
@@ -40,6 +42,13 @@ class GroqKeyInput(BaseModel):
     """Eingabe für einen Groq-API-Key."""
 
     api_key: str
+
+
+class ChatAskInput(BaseModel):
+    """Eingabe für eine Chat-Frage."""
+
+    question: str
+    document_id: str | None = None
 
 
 app = FastAPI(title=settings.app_name, version="0.1.0")
@@ -292,6 +301,38 @@ def delete_groq_key() -> dict:
     settings_service.delete_groq_api_key()
     ki_service.reset_client()
     return {"ok": True, "message": "API-Key geloescht."}
+
+
+@app.post("/api/v1/chat/ask", response_model=ChatMessage)
+def chat_ask(payload: ChatAskInput) -> ChatMessage:
+    """Sendet eine Frage an den KI-Chatbot.
+
+    Optional mit document_id für dokumentbezogene Fragen.
+    """
+    question = payload.question.strip()
+    if not question:
+        raise HTTPException(status_code=400, detail="Frage darf nicht leer sein.")
+    if len(question) > 2000:
+        raise HTTPException(status_code=400, detail="Frage zu lang (max. 2000 Zeichen).")
+    if not ki_service.is_available:
+        raise HTTPException(
+            status_code=503,
+            detail="KI nicht verfuegbar. GROQ_API_KEY nicht gesetzt.",
+        )
+    return chat_service.ask(question=question, document_id=payload.document_id)
+
+
+@app.get("/api/v1/chat/history", response_model=list[ChatMessage])
+def chat_history(document_id: str | None = None, limit: int = 50) -> list[ChatMessage]:
+    """Liefert den Chat-Verlauf (chronologisch)."""
+    return chat_service.get_history(document_id=document_id, limit=limit)
+
+
+@app.delete("/api/v1/chat/history", status_code=204)
+def chat_clear(document_id: str | None = None) -> Response:
+    """Löscht den Chat-Verlauf (optional für ein Dokument)."""
+    chat_service.clear_history(document_id=document_id)
+    return Response(status_code=204)
 
 
 @app.post("/api/v1/settings/groq/test")

@@ -1,7 +1,7 @@
 """Lizenz- und Zeitlimit-Pruefung fuer VOB-Check.
 
 Zwei Modi:
-- "trial":    4 Tage Limit ab dem ersten Start
+- "trial":    30 Stunden Limit ab dem ersten Start
 - "unlimited": kein Limit (Vollversion)
 
 Der Modus wird ueber die Umgebungsvariable BAUPRUEF_MODE gesteuert.
@@ -18,8 +18,8 @@ from pathlib import Path
 # Wird beim Build gesetzt (siehe GitHub Action)
 MODE = os.environ.get("BAUPRUEF_MODE", "unlimited")
 
-# Trial-Laufzeit in Tagen
-TRIAL_DAYS = 4
+# Trial-Laufzeit in Stunden
+TRIAL_HOURS = 30
 
 
 def _get_storage_path() -> Path:
@@ -79,7 +79,7 @@ def is_trial_expired() -> bool:
         return False
 
     first_start = get_first_start()
-    expiry = first_start + timedelta(days=TRIAL_DAYS)
+    expiry = first_start + timedelta(hours=TRIAL_HOURS)
     return datetime.now() > expiry
 
 
@@ -95,7 +95,7 @@ def get_license_status() -> dict:
         }
 
     first_start = get_first_start()
-    expiry = first_start + timedelta(days=TRIAL_DAYS)
+    expiry = first_start + timedelta(hours=TRIAL_HOURS)
     delta = expiry - datetime.now()
     days_left = max(0, delta.days)
     hours_left = max(0, int(delta.total_seconds() // 3600))
