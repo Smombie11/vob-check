@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Fragment, useEffect, useState } from "react";
+import { NavLinks } from "@/lib/NavLinks";
 import { BTN_PRIMARY, BTN_SMALL, BTN_DANGER, LINK } from "@/lib/ui";
 
 type DocumentItem = {
@@ -151,12 +152,15 @@ export default function DocumentsPage() {
           <h1 className="text-2xl font-bold text-slate-900">Dokumentenliste</h1>
         </div>
 
-        <Link
-          href="/"
-          className="inline-flex items-center justify-center rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-slate-700"
-        >
-          Zur Startseite
-        </Link>
+        <div className="flex items-center gap-3">
+          <NavLinks documentId="" />
+          <Link
+            href="/"
+            className="inline-flex items-center justify-center rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-slate-700"
+          >
+            Zur Startseite
+          </Link>
+        </div>
       </header>
 
       {errorMessage ? (

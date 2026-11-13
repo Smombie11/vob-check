@@ -9,6 +9,7 @@ from sqlmodel import select
 from app.core.config import settings
 from app.core.license import get_license_status, is_trial_expired
 from app.db import get_session
+from app.models.agent_task import AgentTask
 from app.models.aufmass_position import AufmassPosition
 from app.models.chat_message import ChatMessage
 from app.models.comparison_result import ComparisonResult
@@ -20,6 +21,8 @@ from app.models.lv_position import LVPosition
 from app.models.nachtrag_position import NachtragPosition
 from app.models.rechnung_position import RechnungPosition
 from app.models.rule_violation import RuleViolation
+from app.services.agent_orchestrator_service import agent_orchestrator_service
+from app.services.agent_watcher_service import agent_watcher_service
 from app.services.aufmass_extractor_service import AufmassExtractorService
 from app.services.chat_service import chat_service
 from app.services.classifier_service import ClassifierService
@@ -115,7 +118,39 @@ def health_check() -> dict[str, str]:
 # Upload eines PDF-Dokuments für das Standardprojekt.
 @app.post("/api/v1/documents/upload", response_model=Document)
 async def upload_document(file: UploadFile = File(...)) -> Document:
-    return await document_service.save(file, project_id="default")
+    document = await document_service.save(file, project_id="default")
+    agent_watcher_service.on_document_uploaded(document.id, project_id="default")
+    return document
+
+
+@app.get("/api/v1/agent/status")
+def agent_status() -> dict:
+    """Liefert den aktuellen Agenten-Status."""
+    with get_session() as session:
+        pending = len(session.exec(select(AgentTask).where(AgentTask.status == "pending")).all())
+        running = len(session.exec(select(AgentTask).where(AgentTask.status == "running")).all())
+        done = len(session.exec(select(AgentTask).where(AgentTask.status == "done")).all())
+        error = len(session.exec(select(AgentTask).where(AgentTask.status == "error")).all())
+    return {"pending": pending, "running": running, "done": done, "error": error}
+
+
+@app.post("/api/v1/agent/run")
+def agent_run() -> dict:
+    """Startet den Agenten-Loop manuell."""
+    results = agent_orchestrator_service.run_agent_loop(max_iterations=10)
+    return {"results": results}
+
+
+@app.get("/api/v1/agent/tasks")
+def agent_tasks() -> list[dict]:
+    """Liefert alle Agenten-Tasks."""
+    with get_session() as session:
+        tasks = session.exec(select(AgentTask).order_by(AgentTask.created_at.desc()).limit(50)).all()
+    return [
+        {"id": t.id, "document_id": t.document_id, "task_type": t.task_type,
+         "status": t.status, "created_at": t.created_at.isoformat()}
+        for t in tasks
+    ]
 
 
 @app.post("/api/v1/documents/upload-excel", response_model=Document)
