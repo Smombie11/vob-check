@@ -145,6 +145,7 @@ jobs:
           Compress-Archive -Path dist\VOB-Check\* -DestinationPath VOB-Check-${{ matrix.variant }}-Windows.zip -Force
 
       - name: Upload artifact
+        if: false  # Vorübergehend deaktiviert wegen Speicher-Quota
         uses: actions/upload-artifact@v4
         with:
           name: VOB-Check-${{ matrix.variant }}
@@ -152,6 +153,7 @@ jobs:
           retention-days: 3
 
       - name: Upload Setup EXE
+        if: false  # Vorübergehend deaktiviert wegen Speicher-Quota
         uses: actions/upload-artifact@v4
         with:
           name: VOB-Check-Setup-${{ matrix.variant }}
