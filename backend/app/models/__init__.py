@@ -1,5 +1,6 @@
 """Modelle für SQLModel – hier importiert, damit SQLModel sie kennt."""
 
+from app.models.agent_task import AgentLog, AgentTask, ProjectMemory
 from app.models.app_setting import AppSetting
 from app.models.aufmass_position import AufmassPosition
 from app.models.chat_message import ChatMessage
@@ -14,6 +15,8 @@ from app.models.rechnung_position import RechnungPosition
 from app.models.rule_violation import RuleViolation
 
 __all__ = [
+    "AgentLog",
+    "AgentTask",
     "AppSetting",
     "AufmassPosition",
     "ChatMessage",
@@ -24,6 +27,7 @@ __all__ = [
     "InvoiceSummary",
     "LVPosition",
     "NachtragPosition",
+    "ProjectMemory",
     "RechnungPosition",
     "RuleViolation",
 ]
