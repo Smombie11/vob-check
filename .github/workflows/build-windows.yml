@@ -149,11 +149,11 @@ jobs:
         with:
           name: VOB-Check-${{ matrix.variant }}
           path: VOB-Check-${{ matrix.variant }}-Windows.zip
-          retention-days: 30
+          retention-days: 3
 
       - name: Upload Setup EXE
         uses: actions/upload-artifact@v4
         with:
           name: VOB-Check-Setup-${{ matrix.variant }}
           path: installer\output\VOB-Check-Setup.exe
-          retention-days: 30
+          retention-days: 3
