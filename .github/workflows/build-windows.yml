@@ -149,8 +149,8 @@ jobs:
       - name: Upload Release Assets
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0-${{ matrix.variant }}
-          name: VOB-Check ${{ matrix.variant }} (v1.0.0)
+          tag_name: v1.0.1-${{ matrix.variant }}
+          name: VOB-Check ${{ matrix.variant }} (v1.0.1)
           files: |
             VOB-Check-${{ matrix.variant }}-Windows.zip
             installer\output\VOB-Check-Setup.exe
