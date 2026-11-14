@@ -8,6 +8,8 @@ on:
 jobs:
   build-windows:
     runs-on: windows-latest
+    permissions:
+      contents: write
 
     strategy:
       matrix:
@@ -144,16 +146,13 @@ jobs:
         run: |
           Compress-Archive -Path dist\VOB-Check\* -DestinationPath VOB-Check-${{ matrix.variant }}-Windows.zip -Force
 
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
+      - name: Upload Release Assets
+        uses: softprops/action-gh-release@v2
         with:
-          name: VOB-Check-${{ matrix.variant }}
-          path: VOB-Check-${{ matrix.variant }}-Windows.zip
-          retention-days: 3
-
-      - name: Upload Setup EXE
-        uses: actions/upload-artifact@v4
-        with:
-          name: VOB-Check-Setup-${{ matrix.variant }}
-          path: installer\output\VOB-Check-Setup.exe
-          retention-days: 3
+          tag_name: v1.0.0-${{ matrix.variant }}
+          name: VOB-Check ${{ matrix.variant }} (v1.0.0)
+          files: |
+            VOB-Check-${{ matrix.variant }}-Windows.zip
+            installer\output\VOB-Check-Setup.exe
+          draft: false
+          prerelease: false
