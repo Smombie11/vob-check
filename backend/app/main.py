@@ -29,6 +29,7 @@ from app.services.classifier_service import ClassifierService
 from app.services.comparison_service import ComparisonService
 from app.services.document_service import DocumentService
 from app.services.excel_import_service import ExcelImportService
+from app.services.folder_watcher_service import folder_watcher_service
 from app.services.invoice_summary_service import InvoiceSummaryService
 from app.services.lv_extractor_service import LvExtractorService
 from app.services.ki_lv_extractor_service import ki_lv_extractor_service
@@ -37,6 +38,7 @@ from app.services.ki_aufmass_extractor_service import ki_aufmass_extractor_servi
 from app.services.ki_service import ki_service
 from app.services.nachtrag_extractor_service import NachtragExtractorService
 from app.services.ocr_service import OcrService
+from app.services.pdf_report_service import PdfReportService
 from app.services.rechnung_extractor_service import RechnungExtractorService
 from app.services.rule_service import RuleService
 from app.services.settings_service import settings_service
@@ -52,6 +54,10 @@ class ChatAskInput(BaseModel):
 
     question: str
     document_id: str | None = None
+
+
+class WatchFolderInput(BaseModel):
+    path: str
 
 
 app = FastAPI(title=settings.app_name, version="0.1.0")
@@ -108,6 +114,7 @@ nachtrag_extractor_service = NachtragExtractorService()
 comparison_service = ComparisonService()
 rule_service = RuleService()
 invoice_summary_service = InvoiceSummaryService()
+pdf_report_service = PdfReportService()
 
 
 @app.get("/health")
@@ -151,6 +158,26 @@ def agent_tasks() -> list[dict]:
          "status": t.status, "created_at": t.created_at.isoformat()}
         for t in tasks
     ]
+
+
+@app.post("/api/v1/agent/watch-folder")
+def start_watch_folder(payload: WatchFolderInput) -> dict:
+    """Startet die Überwachung eines Ordners auf neue PDFs."""
+    try:
+        folder_watcher_service.start(payload.path)
+        return {"ok": True, "message": f"Überwache: {payload.path}"}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Watcher-Start fehlgeschlagen: {e}")
+
+
+@app.post("/api/v1/agent/unwatch-folder")
+def stop_watch_folder() -> dict:
+    """Stoppt die Ordner-Überwachung."""
+    try:
+        folder_watcher_service.stop()
+        return {"ok": True, "message": "Watcher gestoppt."}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Watcher-Stopp fehlgeschlagen: {e}")
 
 
 @app.post("/api/v1/documents/upload-excel", response_model=Document)
@@ -246,6 +273,24 @@ def extract_document_pages(document_id: str) -> list[DocumentPage]:
 @app.get("/api/v1/documents/{document_id}/pages", response_model=list[DocumentPage])
 def list_document_pages(document_id: str) -> list[DocumentPage]:
     return ocr_service.list_pages(document_id)
+
+
+@app.get("/api/v1/documents/{lv_document_id}/report")
+def get_pdf_report(lv_document_id: str) -> Response:
+    """Generiert einen PDF-Prüfbericht für ein LV-Dokument."""
+    try:
+        pdf_bytes = pdf_report_service.generate_report(lv_document_id)
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": f"attachment; filename=pruefbericht_{lv_document_id[:8]}.pdf"
+            },
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"PDF-Generierung fehlgeschlagen: {e}")
 
 
 @app.post("/api/v1/documents/{document_id}/classify", response_model=DocumentType)

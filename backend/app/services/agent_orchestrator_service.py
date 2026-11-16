@@ -80,6 +80,60 @@ class AgentOrchestratorService:
             else:
                 idle_count = 0
 
+        # Dokumentname + ID aus der DB laden
+        from app.core.config import settings
+        from app.db import get_session
+        from app.models.document import Document
+        from app.models.comparison_result import ComparisonResult
+        from app.models.agent_task import AgentTask
+        from app.services.email_notification_service import email_notification_service
+        from sqlmodel import select
+
+        with get_session() as session:
+            first_task = session.exec(
+                select(AgentTask)
+                .where(AgentTask.status == "done")
+                .order_by(AgentTask.created_at.desc())
+            ).first()
+            if first_task and first_task.document_id:
+                doc = session.get(Document, first_task.document_id)
+                doc_name = doc.filename if doc else "Unbekanntes Dokument"
+                doc_id = first_task.document_id
+
+                comparisons = session.exec(
+                    select(ComparisonResult).where(ComparisonResult.lv_document_id == doc_id)
+                ).all()
+                ok = len([c for c in comparisons if c.status == "gruen"])
+                gelb = len([c for c in comparisons if c.status == "gelb"])
+                rot = len([c for c in comparisons if c.status == "rot"])
+
+                pdf_bytes = None
+                try:
+                    from app.services.pdf_report_service import PdfReportService
+                    from app.models.document_type import DocumentType
+
+                    with get_session() as session:
+                        doc_type = session.exec(
+                            select(DocumentType).where(DocumentType.document_id == doc_id)
+                        ).first()
+
+                        if doc_type and doc_type.type == "lv":
+                            pdf_bytes = PdfReportService().generate_report(doc_id)
+                        else:
+                            print(f"[AGENT-ORCH] Kein PDF-Bericht für Typ '{doc_type.type if doc_type else 'unbekannt'}'")
+                except Exception as e:
+                    print(f"[AGENT-ORCH] PDF-Generierung fehlgeschlagen: {e}")
+
+                email_notification_service.send_agent_finished(
+                    to_email=settings.smtp_user,
+                    document_name=doc_name,
+                    document_id=doc_id,
+                    comparisons_ok=ok,
+                    comparisons_gelb=gelb,
+                    comparisons_rot=rot,
+                    pdf_bytes=pdf_bytes,
+                )
+
         return results
 
 

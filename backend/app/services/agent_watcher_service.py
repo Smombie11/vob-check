@@ -22,9 +22,7 @@ class AgentWatcherService:
 
         def run_in_background() -> None:
             # Nur ein Thread gleichzeitig
-            if not self._lock.acquire(blocking=False):
-                print("[AGENT-WATCHER] Agent läuft bereits, warte nicht.")
-                return
+            self._lock.acquire(blocking=True)
             try:
                 agent_orchestrator_service.run_agent_loop(max_iterations=50)
             finally:

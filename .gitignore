@@ -51,3 +51,16 @@ VOB-Check-Windows/
 .env
 frontend/tsconfig.tsbuildinfo
 *.tsbuildinfo
+
+# Backups
+*.backup
+*.bak
+.env.backup*
+.github/workflows/*.backup
+
+# Binaries
+*.exe
+VOB-Check-Setup.exe
+
+# Pip-Artefakte
+=*

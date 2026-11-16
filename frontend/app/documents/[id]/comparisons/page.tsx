@@ -183,6 +183,12 @@ export default function DocumentComparisonsPage() {
     }
   };
 
+  const handleDownloadReport = () => {
+    if (!documentId) return;
+    const url = `http://127.0.0.1:8000/api/v1/documents/${documentId}/report`;
+    window.open(url, "_blank");
+  };
+
   const getStatusInfo = (status: string) => {
     if (status === "gruen") {
       return { label: "🟢", text: "OK", badgeClass: "bg-emerald-100 text-emerald-700" };
@@ -279,6 +285,15 @@ export default function DocumentComparisonsPage() {
             className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 hover:border-slate-400 disabled:cursor-not-allowed disabled:opacity-70"
           >
             Neu laden
+          </button>
+          <button
+            type="button"
+            onClick={handleDownloadReport}
+            disabled={comparisons.length === 0}
+            className="inline-flex items-center justify-center gap-2 rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2 text-sm font-medium text-emerald-700 shadow-sm transition hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
+            title="PDF-Prüfbericht herunterladen"
+          >
+            📄 PDF-Bericht
           </button>
         </div>
 
