@@ -146,11 +146,20 @@ jobs:
         run: |
           Compress-Archive -Path dist\VOB-Check\* -DestinationPath VOB-Check-${{ matrix.variant }}-Windows.zip -Force
 
+      - name: Read version
+        id: version
+        run: |
+          $content = Get-Content version.txt -Raw
+          if ($content -match "Number=(.+)") {
+            $version = $matches[1].Trim()
+            echo "VERSION=$version" >> $env:GITHUB_ENV
+          }
+
       - name: Upload Release Assets
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.1-${{ matrix.variant }}
-          name: VOB-Check ${{ matrix.variant }} (v1.0.1)
+          tag_name: v${{ env.VERSION }}-${{ matrix.variant }}
+          name: VOB-Check ${{ matrix.variant }} (v${{ env.VERSION }})
           files: |
             VOB-Check-${{ matrix.variant }}-Windows.zip
             installer\output\VOB-Check-Setup.exe
