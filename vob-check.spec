@@ -59,6 +59,16 @@ hiddenimports += collect_submodules("httpcore")
 # Backend-Quellcode mit einpacken
 datas += [("backend/app", "app")]
 
+# fehlende Watchdog-Module für PyInstaller
+hiddenimports += [
+    "watchdog",
+    "watchdog.events",
+    "watchdog.observers",
+    "watchdog.observers.polling",
+    "watchdog.utils",
+    "watchdog.utils.dirsnapshot",
+]
+
 
 a = Analysis(
     ["start.py"],
