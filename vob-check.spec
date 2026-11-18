@@ -83,6 +83,23 @@ hiddenimports += [
     "reportlab.platypus.tables",
 ]
 
+# fehlende E-Mail- und SMTP-Module für PyInstaller
+hiddenimports += [
+    "email",
+    "email.mime",
+    "email.mime.application",
+    "email.mime.multipart",
+    "email.mime.text",
+    "email.mime.base",
+    "email.mime.image",
+    "email.mime.audio",
+    "email.encoders",
+    "email.header",
+    "email.utils",
+    "smtplib",
+    "ssl",
+]
+
 
 a = Analysis(
     ["start.py"],
