@@ -69,6 +69,20 @@ hiddenimports += [
     "watchdog.utils.dirsnapshot",
 ]
 
+# fehlende ReportLab-Module für PyInstaller
+hiddenimports += [
+    "reportlab",
+    "reportlab.lib",
+    "reportlab.lib.colors",
+    "reportlab.lib.pagesizes",
+    "reportlab.lib.styles",
+    "reportlab.lib.units",
+    "reportlab.pdfgen",
+    "reportlab.pdfgen.canvas",
+    "reportlab.platypus",
+    "reportlab.platypus.tables",
+]
+
 
 a = Analysis(
     ["start.py"],
