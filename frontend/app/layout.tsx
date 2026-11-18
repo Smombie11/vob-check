@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { ChatWidget } from "@/components/ChatWidget";
+import { ProjectProvider } from "@/lib/ProjectContext";
 
 import "./globals.css";
 
@@ -13,7 +14,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="de">
       <body>
-        {children}
+        <ProjectProvider>
+          {children}
+        </ProjectProvider>
         <ChatWidget />
       </body>
     </html>

@@ -61,6 +61,8 @@ class DocumentService:
             session.commit()
             session.refresh(document)
 
+        print(f"[UPLOAD] Dokument {document.id} hochgeladen mit project_id={project_id}")
+
         return document
 
     # Liest alle Dokumente für ein Projekt, sortiert nach neuestem Upload.

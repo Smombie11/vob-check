@@ -24,15 +24,11 @@ class OcrService:
     def extract(self, document_id: str) -> list[DocumentPage]:
         """Liest einen PDF, extrahiert den Text je Seite und speichert die Ergebnisse."""
         with get_session() as session:
-            statement = (
-                select(Document)
-                .where(Document.id == document_id)
-                .where(Document.project_id == "default")
-            )
+            statement = select(Document).where(Document.id == document_id)
             document = session.exec(statement).first()
 
             if document is None:
-                raise HTTPException(status_code=404, detail="Document not found.")
+                raise HTTPException(status_code=404, detail=f"Document {document_id} not found.")
 
             pdf_path = (
                 Path(__file__).resolve().parents[3]

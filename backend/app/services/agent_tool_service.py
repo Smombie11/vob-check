@@ -22,17 +22,45 @@ class AgentToolService:
 
         try:
             doc_type = ClassifierService().classify(document_id)
-            print(f"[AGENT-TOOL] Klassifikation: {doc_type.type}")
+            detected_type = doc_type.type if doc_type else "unbekannt"
+
+            from app.db import get_session
+            from app.models.document import Document
+            from app.models.document_page import DocumentPage
+            from sqlmodel import select
+
+            with get_session() as session:
+                document = session.get(Document, document_id)
+                pages = session.exec(
+                    select(DocumentPage).where(DocumentPage.document_id == document_id)
+                ).all()
+
+            if detected_type == "unbekannt" or document is None or not pages:
+                print("Typ nicht erkannt, nehme lv als Fallback")
+                detected_type = "lv"
+
+            if detected_type == "unbekannt":
+                filename = (document.filename if document else "").lower()
+                if "lv" in filename or "leistungsverzeichnis" in filename:
+                    detected_type = "lv"
+                elif "rechnung" in filename:
+                    detected_type = "rechnung"
+                elif "aufmass" in filename:
+                    detected_type = "aufmass"
+                else:
+                    detected_type = "lv"
+
+            print(f"[AGENT] Typ erkannt: {detected_type}")
 
             # Projekt-Gedächtnis aktualisieren
             try:
                 from app.services.memory_service import memory_service
-                memory_service.link_documents(document_id, doc_type.type)
+                memory_service.link_documents(document_id, detected_type)
                 print(f"[AGENT-TOOL] Memory aktualisiert für {document_id}")
             except Exception as e:
                 print(f"[AGENT-TOOL] Memory-Update fehlgeschlagen: {e}")
 
-            return {"status": "ok", "type": doc_type.type}
+            return {"status": "ok", "type": detected_type}
         except Exception as e:
             return {"status": "error", "message": str(e)}
 

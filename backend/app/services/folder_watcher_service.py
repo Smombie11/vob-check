@@ -15,6 +15,9 @@ from app.services.agent_watcher_service import agent_watcher_service
 class PdfHandler(FileSystemEventHandler):
     """Handler für neue PDF-Dateien im überwachten Ordner."""
 
+    def __init__(self, project_id: str = "default") -> None:
+        self.project_id = project_id
+
     def on_created(self, event) -> None:
         """Wird aufgerufen, wenn eine neue Datei erstellt wird."""
         if event.is_directory:
@@ -29,7 +32,7 @@ class PdfHandler(FileSystemEventHandler):
 
     def _process_pdf(self, src_path: str) -> None:
         """Kopiert die PDF in den storage-Ordner und triggert den Agenten."""
-        storage_dir = Path(__file__).resolve().parents[3] / "storage" / "default"
+        storage_dir = Path(__file__).resolve().parents[3] / "storage" / self.project_id
         storage_dir.mkdir(parents=True, exist_ok=True)
         doc_id = str(uuid4())
         dest = storage_dir / f"{doc_id}.pdf"
@@ -38,15 +41,15 @@ class PdfHandler(FileSystemEventHandler):
             document = Document(
                 id=doc_id,
                 filename=Path(src_path).name,
-                file_path=f"default/{doc_id}.pdf",
+                file_path=f"{self.project_id}/{doc_id}.pdf",
                 content_type="application/pdf",
                 file_size=dest.stat().st_size,
-                project_id="default",
+                project_id=self.project_id,
                 status="uploaded",
             )
             session.add(document)
             session.commit()
-        agent_watcher_service.on_document_uploaded(doc_id, project_id="default")
+        agent_watcher_service.on_document_uploaded(doc_id, project_id=self.project_id)
 
 
 class FolderWatcherService:
@@ -56,14 +59,14 @@ class FolderWatcherService:
         self._observer = None
         self._watch_path = None
 
-    def start(self, path: str) -> None:
+    def start(self, path: str, project_id: str = "default") -> None:
         """Startet die Überwachung eines Ordners."""
         if self._observer is not None:
             print("[FOLDER-WATCHER] Läuft bereits.")
             return
         watch_dir = Path(path)
         watch_dir.mkdir(parents=True, exist_ok=True)
-        handler = PdfHandler()
+        handler = PdfHandler(project_id=project_id)
         self._observer = Observer()
         self._observer.schedule(handler, str(watch_dir), recursive=False)
         self._observer.start()

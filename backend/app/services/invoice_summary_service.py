@@ -15,7 +15,7 @@ class InvoiceSummaryService:
     def _load_text(self, document_id: str) -> str:
         with get_session() as session:
             document = session.get(Document, document_id)
-            if document is None or document.project_id != "default":
+            if document is None:
                 return ""
 
             pages = session.exec(

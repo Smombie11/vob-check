@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Fragment, useEffect, useState } from "react";
 import { NavLinks } from "@/lib/NavLinks";
+import { useProject } from "@/lib/ProjectContext";
 import { BTN_PRIMARY, BTN_SMALL, BTN_DANGER, LINK } from "@/lib/ui";
 
 type DocumentItem = {
@@ -14,6 +15,7 @@ type DocumentItem = {
 };
 
 export default function DocumentsPage() {
+  const { activeProject, projects, isLoading: isProjectLoading } = useProject();
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [errorMessage, setErrorMessage] = useState<string>("");
@@ -22,6 +24,8 @@ export default function DocumentsPage() {
   const [ocrDoneById, setOcrDoneById] = useState<Record<string, boolean>>({});
   const [deleteLoadingById, setDeleteLoadingById] = useState<Record<string, boolean>>({});
   const [deleteErrorById, setDeleteErrorById] = useState<Record<string, string>>({});
+  const [moveDocumentId, setMoveDocumentId] = useState<string | null>(null);
+  const [moveTargetProjectId, setMoveTargetProjectId] = useState<string>("");
 
   // Lädt alle Dokumente aus dem Backend. Wird bei Initialisierung und nach einem Upload erneut aufgerufen.
   const refreshDocuments = async () => {
@@ -29,7 +33,10 @@ export default function DocumentsPage() {
       setIsLoading(true);
       setErrorMessage("");
 
-      const response = await fetch("http://127.0.0.1:8000/api/v1/documents", {
+      const projectId = activeProject?.id ?? "default";
+      const url = `http://127.0.0.1:8000/api/v1/documents?project_id=${projectId}`;
+
+      const response = await fetch(url, {
         method: "GET",
       });
 
@@ -71,6 +78,37 @@ export default function DocumentsPage() {
     }
   };
 
+  // Verschiebt ein Dokument in ein anderes Projekt.
+  const handleMoveDocument = async (documentId: string, newProjectId: string) => {
+    if (!newProjectId || newProjectId === activeProject?.id) {
+      setMoveDocumentId(null);
+      setMoveTargetProjectId("");
+      return;
+    }
+
+    const formData = new FormData();
+    formData.append("project_id", newProjectId);
+
+    try {
+      const response = await fetch(`http://127.0.0.1:8000/api/v1/documents/${documentId}/project`, {
+        method: "PUT",
+        body: formData,
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text().catch(() => "");
+        throw new Error(errorText || "Dokument konnte nicht verschoben werden.");
+      }
+
+      setMoveDocumentId(null);
+      setMoveTargetProjectId("");
+      await refreshDocuments();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Dokument konnte nicht verschoben werden.";
+      setErrorMessage(message);
+    }
+  };
+
   // Löscht ein Dokument nach Bestätigung und lädt die Liste neu.
   const handleDelete = async (documentId: string, filename: string) => {
     const confirmed = window.confirm(
@@ -103,10 +141,26 @@ export default function DocumentsPage() {
   };
 
   useEffect(() => {
-    void refreshDocuments();
+    if (isProjectLoading || !activeProject?.id) {
+      return;
+    }
+
+    const loadDocuments = async () => {
+      const projectId = activeProject.id;
+      const res = await fetch(`http://127.0.0.1:8000/api/v1/documents?project_id=${projectId}`);
+      if (!res.ok) {
+        throw new Error("Dokumente konnten nicht geladen werden.");
+      }
+      const data = (await res.json()) as DocumentItem[];
+      setDocuments(data);
+      setIsLoading(false);
+      setErrorMessage("");
+    };
+
+    void loadDocuments();
 
     const handleRefresh = () => {
-      void refreshDocuments();
+      void loadDocuments();
     };
 
     window.addEventListener("documents:refresh", handleRefresh);
@@ -114,7 +168,7 @@ export default function DocumentsPage() {
     return () => {
       window.removeEventListener("documents:refresh", handleRefresh);
     };
-  }, []);
+  }, [activeProject?.id, isProjectLoading]);
 
 
   const getStatusBadge = (status: string) => {
@@ -150,6 +204,9 @@ export default function DocumentsPage() {
         <div>
           <p className="text-sm font-medium uppercase tracking-wide text-slate-500">Frontend</p>
           <h1 className="text-2xl font-bold text-slate-900">Dokumentenliste</h1>
+          {activeProject ? (
+            <p className="mt-2 text-sm text-slate-600">Projekt: {activeProject.name}</p>
+          ) : null}
         </div>
 
         <div className="flex items-center gap-3">
@@ -251,6 +308,58 @@ export default function DocumentsPage() {
                             {ocrLoadingById[document.id] ? "Wird verarbeitet..." : "OCR starten"}
                           </button>
                         )}
+
+                        {projects.filter((project) => project.id !== activeProject?.id).length > 0 ? (
+                          moveDocumentId === document.id ? (
+                            <div className="flex items-center gap-2">
+                              <select
+                                value={moveTargetProjectId}
+                                onChange={(event) => setMoveTargetProjectId(event.target.value)}
+                                className="rounded border border-slate-300 bg-white px-2 py-1 text-sm text-slate-700 shadow-sm outline-none focus:border-blue-500"
+                              >
+                                <option value="">Projekt wählen</option>
+                                {projects
+                                  .filter((project) => project.id !== activeProject?.id)
+                                  .map((project) => (
+                                    <option key={project.id} value={project.id}>
+                                      {project.name}
+                                    </option>
+                                  ))}
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() => void handleMoveDocument(document.id, moveTargetProjectId)}
+                                className={BTN_SMALL}
+                                disabled={!moveTargetProjectId}
+                              >
+                                OK
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setMoveDocumentId(null);
+                                  setMoveTargetProjectId("");
+                                }}
+                                className="rounded border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-700"
+                              >
+                                Abbruch
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const targetProject = projects.find((project) => project.id !== activeProject?.id);
+                                setMoveDocumentId(document.id);
+                                setMoveTargetProjectId(targetProject?.id ?? "");
+                              }}
+                              className={BTN_SMALL}
+                            >
+                              Verschieben
+                            </button>
+                          )
+                        ) : null}
+
                         <button
                           type="button"
                           onClick={() => void handleDelete(document.id, document.filename)}

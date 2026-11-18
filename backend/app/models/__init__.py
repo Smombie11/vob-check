@@ -11,6 +11,7 @@ from app.models.document_type import DocumentType
 from app.models.invoice_summary import InvoiceSummary
 from app.models.lv_position import LVPosition
 from app.models.nachtrag_position import NachtragPosition
+from app.models.project import Project
 from app.models.rechnung_position import RechnungPosition
 from app.models.rule_violation import RuleViolation
 
@@ -27,6 +28,7 @@ __all__ = [
     "InvoiceSummary",
     "LVPosition",
     "NachtragPosition",
+    "Project",
     "ProjectMemory",
     "RechnungPosition",
     "RuleViolation",

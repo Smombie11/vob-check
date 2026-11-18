@@ -1,9 +1,10 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from fastapi import FastAPI, File, HTTPException, Response, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+from sqlalchemy import case, func
 from sqlmodel import select
 
 from app.core.config import settings
@@ -19,6 +20,7 @@ from app.models.document_type import DocumentType
 from app.models.invoice_summary import InvoiceSummary
 from app.models.lv_position import LVPosition
 from app.models.nachtrag_position import NachtragPosition
+from app.models.project import Project
 from app.models.rechnung_position import RechnungPosition
 from app.models.rule_violation import RuleViolation
 from app.services.agent_orchestrator_service import agent_orchestrator_service
@@ -58,6 +60,16 @@ class ChatAskInput(BaseModel):
 
 class WatchFolderInput(BaseModel):
     path: str
+
+
+class ProjectCreateInput(BaseModel):
+    name: str
+    description: str | None = None
+
+
+class ProjectUpdateInput(BaseModel):
+    name: str | None = None
+    description: str | None = None
 
 
 app = FastAPI(title=settings.app_name, version="0.1.0")
@@ -124,21 +136,107 @@ def health_check() -> dict[str, str]:
 
 # Upload eines PDF-Dokuments für das Standardprojekt.
 @app.post("/api/v1/documents/upload", response_model=Document)
-async def upload_document(file: UploadFile = File(...)) -> Document:
-    document = await document_service.save(file, project_id="default")
-    agent_watcher_service.on_document_uploaded(document.id, project_id="default")
+async def upload_document(
+    file: UploadFile = File(...),
+    project_id: str = Form("default"),
+) -> Document:
+    document = await document_service.save(file, project_id=project_id)
+    print(f"[UPLOAD] Rufe Agent für {document.id} auf (project_id={project_id})")
+    agent_watcher_service.on_document_uploaded(document.id, project_id=project_id)
     return document
+
+
+def _normalize_datetime(value):
+    """Normalisiert Datetime-Werte auf UTC, damit gespeicherte naive und aware Werte vergleichbar sind."""
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)
+
+
+def _get_latest_task_by_document(session):
+    """Gibt für jedes Dokument den neuesten Task-Status zurück."""
+    all_tasks = session.exec(
+        select(AgentTask).where(AgentTask.document_id.is_not(None))
+    ).all()
+
+    latest_by_document: dict[str, AgentTask] = {}
+    for task in all_tasks:
+        current = latest_by_document.get(task.document_id)
+        if current is None:
+            latest_by_document[task.document_id] = task
+            continue
+
+        task_updated = _normalize_datetime(task.updated_at)
+        current_updated = _normalize_datetime(current.updated_at)
+
+        if task_updated > current_updated:
+            latest_by_document[task.document_id] = task
+            continue
+
+        if (
+            task_updated == current_updated
+            and _normalize_datetime(task.created_at) > _normalize_datetime(current.created_at)
+        ):
+            latest_by_document[task.document_id] = task
+
+    return latest_by_document
+
+
+def purge_stale_error_tasks(session, max_age_days: int = 7) -> int:
+    """Entfernt veraltete Fehler-Tasks, auch wenn ein späterer Task für dasselbe Dokument bereits erfolgreich war."""
+    cutoff = datetime.now(UTC) - timedelta(days=max_age_days)
+    tasks = session.exec(
+        select(AgentTask).where(AgentTask.document_id.is_not(None))
+    ).all()
+
+    latest_by_document = _get_latest_task_by_document(session)
+    stale_ids: set[str] = set()
+
+    for task in tasks:
+        task_updated = _normalize_datetime(task.updated_at)
+        if task.status == "error" and task_updated < cutoff:
+            stale_ids.add(task.id)
+
+        if (
+            task.status == "error"
+            and task.document_id is not None
+            and latest_by_document.get(task.document_id) is not None
+            and latest_by_document[task.document_id].status != "error"
+            and latest_by_document[task.document_id].id != task.id
+        ):
+            stale_ids.add(task.id)
+
+    for task_id in stale_ids:
+        task = session.get(AgentTask, task_id)
+        if task is not None:
+            session.delete(task)
+
+    if stale_ids:
+        session.commit()
+
+    return len(stale_ids)
+
+
+def get_agent_status_counts(session):
+    """Ermittelt den aktuellen Status je Dokument anhand des neuesten Tasks."""
+    latest_by_document = _get_latest_task_by_document(session)
+
+    counts = {"pending": 0, "running": 0, "done": 0, "error": 0}
+    for task in latest_by_document.values():
+        if task.status in counts:
+            counts[task.status] += 1
+
+    return counts
 
 
 @app.get("/api/v1/agent/status")
 def agent_status() -> dict:
-    """Liefert den aktuellen Agenten-Status."""
+    """Liefert den aktuellen Agenten-Status pro Dokument."""
     with get_session() as session:
-        pending = len(session.exec(select(AgentTask).where(AgentTask.status == "pending")).all())
-        running = len(session.exec(select(AgentTask).where(AgentTask.status == "running")).all())
-        done = len(session.exec(select(AgentTask).where(AgentTask.status == "done")).all())
-        error = len(session.exec(select(AgentTask).where(AgentTask.status == "error")).all())
-    return {"pending": pending, "running": running, "done": done, "error": error}
+        purge_stale_error_tasks(session, max_age_days=7)
+        return get_agent_status_counts(session)
 
 
 @app.post("/api/v1/agent/run")
@@ -149,10 +247,13 @@ def agent_run() -> dict:
 
 
 @app.get("/api/v1/agent/tasks")
-def agent_tasks() -> list[dict]:
+def agent_tasks(project_id: str | None = None) -> list[dict]:
     """Liefert alle Agenten-Tasks."""
     with get_session() as session:
-        tasks = session.exec(select(AgentTask).order_by(AgentTask.created_at.desc()).limit(50)).all()
+        query = select(AgentTask)
+        if project_id is not None:
+            query = query.where(AgentTask.project_id == project_id)
+        tasks = session.exec(query.order_by(AgentTask.created_at.desc()).limit(50)).all()
     return [
         {"id": t.id, "document_id": t.document_id, "task_type": t.task_type,
          "status": t.status, "created_at": t.created_at.isoformat()}
@@ -180,6 +281,65 @@ def stop_watch_folder() -> dict:
         raise HTTPException(status_code=500, detail=f"Watcher-Stopp fehlgeschlagen: {e}")
 
 
+@app.get("/api/v1/projects", response_model=list[Project])
+def list_projects() -> list[Project]:
+    """Liefert alle Projekte."""
+    with get_session() as session:
+        projects = session.exec(select(Project).order_by(Project.created_at)).all()
+        return list(projects)
+
+
+@app.post("/api/v1/projects", response_model=Project)
+def create_project(payload: ProjectCreateInput) -> Project:
+    """Erstellt ein neues Projekt."""
+    name = payload.name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Projektname darf nicht leer sein.")
+    project = Project(name=name, description=payload.description)
+    with get_session() as session:
+        session.add(project)
+        session.commit()
+        session.refresh(project)
+        return project
+
+
+@app.put("/api/v1/projects/{project_id}", response_model=Project)
+def update_project(project_id: str, payload: ProjectUpdateInput) -> Project:
+    """Aktualisiert ein Projekt."""
+    with get_session() as session:
+        project = session.get(Project, project_id)
+        if project is None:
+            raise HTTPException(status_code=404, detail="Projekt nicht gefunden.")
+        if payload.name is not None:
+            project.name = payload.name.strip()
+        if payload.description is not None:
+            project.description = payload.description
+        session.add(project)
+        session.commit()
+        session.refresh(project)
+        return project
+
+
+@app.delete("/api/v1/projects/{project_id}", status_code=204)
+def delete_project(project_id: str) -> Response:
+    """Löscht ein Projekt (nur wenn keine Dokumente)."""
+    if project_id == "default":
+        raise HTTPException(status_code=400, detail="Default-Projekt kann nicht gelöscht werden.")
+    with get_session() as session:
+        project = session.get(Project, project_id)
+        if project is None:
+            raise HTTPException(status_code=404, detail="Projekt nicht gefunden.")
+        documents = session.exec(select(Document).where(Document.project_id == project_id)).all()
+        if documents:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Projekt hat noch {len(documents)} Dokumente. Erst löschen.",
+            )
+        session.delete(project)
+        session.commit()
+    return Response(status_code=204)
+
+
 @app.post("/api/v1/documents/upload-excel", response_model=Document)
 async def upload_excel_document(file: UploadFile = File(...)) -> Document:
     """Lädt eine Excel-Datei hoch und legt LV-Positionen direkt an."""
@@ -187,10 +347,15 @@ async def upload_excel_document(file: UploadFile = File(...)) -> Document:
     return document
 
 
-# Liste aller Dokumente für das Standardprojekt.
+# Liste aller Dokumente.
 @app.get("/api/v1/documents", response_model=list[Document])
-def list_documents() -> list[Document]:
-    return document_service.list(project_id="default")
+def list_documents(project_id: str | None = None) -> list[Document]:
+    with get_session() as session:
+        query = select(Document)
+        if project_id is not None:
+            query = query.where(Document.project_id == project_id)
+        documents = session.exec(query.order_by(Document.uploaded_at.desc())).all()
+        return list(documents)
 
 
 @app.get("/api/v1/documents/grouped-by-type")
@@ -263,6 +428,25 @@ def delete_document(document_id: str) -> Response:
         storage_file.unlink(missing_ok=True)
 
     return Response(status_code=204)
+
+
+@app.put("/api/v1/documents/{document_id}/project")
+def move_document_to_project(document_id: str, project_id: str = Form(...)) -> Document:
+    """Verschiebt ein Dokument in ein anderes Projekt."""
+    with get_session() as session:
+        document = session.get(Document, document_id)
+        if document is None:
+            raise HTTPException(status_code=404, detail="Dokument nicht gefunden.")
+
+        project = session.get(Project, project_id)
+        if project is None:
+            raise HTTPException(status_code=404, detail="Projekt nicht gefunden.")
+
+        document.project_id = project_id
+        session.add(document)
+        session.commit()
+        session.refresh(document)
+        return document
 
 
 @app.post("/api/v1/documents/{document_id}/ocr", response_model=list[DocumentPage])
@@ -469,64 +653,6 @@ def update_position(position_id: str, update: LVPositionUpdate) -> LVPosition:
         return position
 
 
-from pydantic import BaseModel
-
-class LVPositionUpdate(BaseModel):
-    oz: str | None = None
-    description: str | None = None
-    unit: str | None = None
-    quantity: float | None = None
-    unit_price: float | None = None
-    total_price: float | None = None
-
-
-@app.patch("/api/v1/positions/{position_id}", response_model=LVPosition)
-def update_position(position_id: str, update: LVPositionUpdate) -> LVPosition:
-    """Aktualisiert eine LV-Position (für Korrektur-UI)."""
-    with get_session() as session:
-        position = session.get(LVPosition, position_id)
-        if position is None:
-            raise HTTPException(status_code=404, detail="Position nicht gefunden.")
-
-        data = update.model_dump(exclude_unset=True)
-        for key, value in data.items():
-            setattr(position, key, value)
-
-        session.add(position)
-        session.commit()
-        session.refresh(position)
-        return position
-
-
-from pydantic import BaseModel
-
-class LVPositionUpdate(BaseModel):
-    oz: str | None = None
-    description: str | None = None
-    unit: str | None = None
-    quantity: float | None = None
-    unit_price: float | None = None
-    total_price: float | None = None
-
-
-@app.patch("/api/v1/positions/{position_id}", response_model=LVPosition)
-def update_position(position_id: str, update: LVPositionUpdate) -> LVPosition:
-    """Aktualisiert eine LV-Position (für Korrektur-UI)."""
-    with get_session() as session:
-        position = session.get(LVPosition, position_id)
-        if position is None:
-            raise HTTPException(status_code=404, detail="Position nicht gefunden.")
-
-        data = update.model_dump(exclude_unset=True)
-        for key, value in data.items():
-            setattr(position, key, value)
-
-        session.add(position)
-        session.commit()
-        session.refresh(position)
-        return position
-
-
 @app.post("/api/v1/documents/{document_id}/extract-rechnung", response_model=list[RechnungPosition])
 def extract_rechnung_positions(document_id: str) -> list[RechnungPosition]:
     result = rechnung_extractor_service.extract(document_id)
@@ -593,8 +719,15 @@ def compare_document(
 
 
 @app.get("/api/v1/documents/{lv_document_id}/comparisons", response_model=list[ComparisonResult])
-def list_document_comparisons(lv_document_id: str) -> list[ComparisonResult]:
-    return comparison_service.list_comparisons(lv_document_id)
+def list_document_comparisons(
+    lv_document_id: str,
+    project_id: str | None = None,
+) -> list[ComparisonResult]:
+    with get_session() as session:
+        query = select(ComparisonResult).where(ComparisonResult.lv_document_id == lv_document_id)
+        if project_id is not None:
+            query = query.where(ComparisonResult.project_id == project_id)
+        return list(session.exec(query).all())
 
 
 @app.post("/api/v1/documents/{lv_document_id}/check-rules", response_model=list[RuleViolation])

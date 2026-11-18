@@ -82,7 +82,7 @@ class ClassifierService:
     def classify(self, document_id: str) -> DocumentType:
         with get_session() as session:
             document = session.get(Document, document_id)
-            if document is None or document.project_id != "default":
+            if document is None:
                 raise HTTPException(status_code=404, detail="Dokument nicht gefunden.")
 
             pages = session.exec(select(DocumentPage).where(DocumentPage.document_id == document_id)).all()

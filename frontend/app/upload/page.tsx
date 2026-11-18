@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { ChangeEvent, FormEvent, useState } from "react";
+import { useProject } from "@/lib/ProjectContext";
 
 type UploadStatus = "idle" | "uploading" | "uploaded" | "error";
 type UploadMode = "pdf" | "excel";
@@ -15,6 +16,7 @@ type UploadedDocument = {
 };
 
 export default function UploadPage() {
+  const { activeProject } = useProject();
   const [mode, setMode] = useState<UploadMode>("pdf");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [status, setStatus] = useState<UploadStatus>("idle");
@@ -40,6 +42,7 @@ export default function UploadPage() {
 
     const formData = new FormData();
     formData.append("file", selectedFile);
+    formData.append("project_id", activeProject?.id || "default");
 
     const endpoint =
       mode === "pdf"

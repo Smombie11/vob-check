@@ -4,7 +4,7 @@
 class AgentOrchestratorService:
     """Verarbeitet pendende Agenten-Aufgaben in der Reihenfolge ihrer Priorität."""
 
-    def process_next_task(self) -> dict:
+    def process_next_task(self, project_id: str | None = None) -> dict:
         """Nimmt die nächste ausstehende Aufgabe und führt sie aus."""
         from sqlmodel import select
 

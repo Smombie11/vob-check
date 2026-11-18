@@ -28,7 +28,7 @@ class KiLvExtractorService:
 
         with get_session() as session:
             document = session.get(Document, document_id)
-            if document is None or document.project_id != "default":
+            if document is None:
                 raise HTTPException(status_code=404, detail="Dokument nicht gefunden.")
 
             # Dokumenttyp pruefen (muss LV sein)

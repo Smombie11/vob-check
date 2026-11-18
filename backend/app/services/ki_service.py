@@ -54,7 +54,6 @@ class KiService:
 
     def _chat(self, system: str, user: str, max_tokens: int = 4000, max_retries: int = 5) -> str:
         """Fuehrt einen Chat-Completion-Aufruf aus (mit Retry bei Rate-Limit)."""
-        import re
         import time
 
         from openai import RateLimitError
@@ -76,14 +75,44 @@ class KiService:
                 return (response.choices[0].message.content or "").strip()
             except RateLimitError as exc:
                 last_error = exc
-                wait = 5.0 * (attempt + 1)
-                match = re.search(r"try again in ([\d.]+)s", str(exc))
+
+                error_text = str(exc)
+                match = re.search(r"Requested\s+(\d+),\s*Limit\s+(\d+)", error_text, flags=re.IGNORECASE)
                 if match:
-                    wait = float(match.group(1)) + 1.0
-                print(
-                    f"[KI] Rate-Limit erreicht. Warte {wait:.1f}s "
-                    f"(Versuch {attempt + 1}/{max_retries})..."
-                )
+                    requested = int(match.group(1))
+                    limit = int(match.group(2))
+                    if requested > limit:
+                        raise ValueError(
+                            f"Prompt zu groß: {requested} Token angefordert, Limit ist {limit}."
+                        )
+
+                retry_after = None
+                response = getattr(exc, "response", None)
+                headers = getattr(response, "headers", None)
+                if headers is not None:
+                    retry_after = headers.get("Retry-After") or headers.get("retry-after")
+                if retry_after is None:
+                    retry_after = getattr(exc, "retry_after", None)
+
+                if retry_after is not None:
+                    try:
+                        wait = float(retry_after)
+                    except (TypeError, ValueError):
+                        wait = 1.0
+                    print(
+                        f"[KI] Rate-Limit erreicht. Retry-After-Header gefunden: {wait:.1f}s "
+                        f"(Versuch {attempt + 1}/{max_retries})..."
+                    )
+                else:
+                    wait = min(5 * (2 ** attempt), 80)
+                    print(
+                        f"[KI] Rate-Limit erreicht. Fallback-Backoff verwendet: {wait:.1f}s "
+                        f"(Versuch {attempt + 1}/{max_retries})..."
+                    )
+
+                if wait <= 0:
+                    wait = 1.0
+
                 time.sleep(wait)
 
         if last_error is not None:

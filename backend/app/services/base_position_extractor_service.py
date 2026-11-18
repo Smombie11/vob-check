@@ -56,7 +56,7 @@ class BasePositionExtractorService(ABC, Generic[T]):
     def extract(self, document_id: str) -> list[T]:
         with get_session() as session:
             document = session.get(Document, document_id)
-            if document is None or document.project_id != "default":
+            if document is None:
                 raise HTTPException(status_code=404, detail="Dokument nicht gefunden.")
 
             document_type = session.exec(
