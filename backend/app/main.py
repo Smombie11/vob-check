@@ -127,6 +127,18 @@ def startup_initialize_database() -> None:
             session.commit()
             print("[INIT] Admin-User angelegt: admin@vob-check.de")
 
+        default_project = session.get(Project, "default")
+        if default_project is None:
+            default_project = Project(
+                id="default",
+                name="Standardprojekt",
+                description="Standardprojekt für alle Dokumente",
+                user_id="default",
+            )
+            session.add(default_project)
+            session.commit()
+            print("[INIT] Standardprojekt angelegt: default")
+
 
 # =====================================================================
 # Trial-Lizenz-Middleware
