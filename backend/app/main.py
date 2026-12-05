@@ -845,7 +845,8 @@ def create_auth_token(payload: AuthTokenInput) -> dict:
 def auth_me(user_id: str = Depends(get_current_user_id)) -> dict:
     return {"user_id": user_id}
 
-app.mount("/", StaticFiles(directory="app/frontend/out", html=True), name="static")
+if FRONTEND_DIR.is_dir():
+    app.mount("/frontend", StaticFiles(directory=str(FRONTEND_DIR), html=True), name="frontend-static")
 
 
 @app.api_route("/{full_path:path}", methods=["GET", "HEAD"])
