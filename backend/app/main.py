@@ -845,21 +845,12 @@ def create_auth_token(payload: AuthTokenInput) -> dict:
 def auth_me(user_id: str = Depends(get_current_user_id)) -> dict:
     return {"user_id": user_id}
 
-if FRONTEND_DIR.is_dir():
-    app.mount("/frontend", StaticFiles(directory=str(FRONTEND_DIR), html=True), name="frontend-static")
-
 
 @app.api_route("/{full_path:path}", methods=["GET", "HEAD"])
 async def serve_frontend(request: Request, full_path: str) -> Response:
-    """Leitet Frontend-Pfade an Next.js weiter und liefert index.html als Fallback."""
-    if full_path.startswith("api/v1/"):
+    """Leitet nur Nicht-API-Pfade an den lokalen Next.js-Server."""
+    if full_path.startswith("api/"):
         raise HTTPException(status_code=404, detail="API-Route nicht gefunden")
-
-    relative_path = Path(full_path)
-    if not relative_path.is_absolute():
-        requested_file = FRONTEND_DIR / "public" / relative_path
-        if requested_file.is_file():
-            return FileResponse(requested_file)
 
     target_url = f"http://127.0.0.1:3000/{full_path}"
     if request.url.query:
@@ -868,13 +859,14 @@ async def serve_frontend(request: Request, full_path: str) -> Response:
     async with httpx.AsyncClient(follow_redirects=False) as client:
         upstream = await client.request(request.method, target_url)
 
+    response_headers = {
+        key: value
+        for key, value in upstream.headers.items()
+        if key.lower() not in {"content-length", "transfer-encoding", "connection"}
+    }
     return Response(
         content=upstream.content,
         status_code=upstream.status_code,
-        headers={
-            key: value
-            for key, value in upstream.headers.items()
-            if key.lower() not in {"content-length", "transfer-encoding", "connection"}
-        },
+        headers=response_headers,
         media_type=upstream.headers.get("content-type"),
     )
