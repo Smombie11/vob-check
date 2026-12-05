@@ -58,7 +58,15 @@ export default function UploadPage() {
         body: formData,
       });
 
-      const responseData = (await response.json()) as Partial<UploadedDocument> & { detail?: string };
+      const contentType = response.headers.get("content-type") ?? "";
+      let responseData: Partial<UploadedDocument> & { detail?: string };
+
+      if (contentType.includes("application/json")) {
+        responseData = (await response.json()) as Partial<UploadedDocument> & { detail?: string };
+      } else {
+        const errorText = await response.text();
+        throw new Error(errorText || `Upload fehlgeschlagen (HTTP ${response.status}).`);
+      }
 
       if (!response.ok) {
         setStatus("error");
