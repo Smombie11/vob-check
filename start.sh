@@ -2,7 +2,8 @@
 set -e
 
 cd /app/frontend/standalone
-PORT=3000 HOSTNAME=127.0.0.1 node server.js &
+export HOSTNAME=0.0.0.0
+PORT=3000 node server.js &
 NEXT_PID=$!
 
 trap 'kill "$NEXT_PID" 2>/dev/null || true' EXIT INT TERM
