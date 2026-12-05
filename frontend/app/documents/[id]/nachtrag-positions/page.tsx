@@ -39,7 +39,7 @@ export default function DocumentNachtragPositionsPage() {
       setIsLoading(true);
       setErrorMessage("");
 
-      const response = await fetch(`http://127.0.0.1:8000/api/v1/documents/${documentId}/nachtrag-positions`, {
+      const response = await fetch(`/api/v1/documents/${documentId}/nachtrag-positions`, {
         method: "GET",
       });
 
@@ -73,7 +73,7 @@ export default function DocumentNachtragPositionsPage() {
     setExtractError("");
 
     try {
-      const response = await fetch(`http://127.0.0.1:8000/api/v1/documents/${documentId}/extract-nachtrag`, {
+      const response = await fetch(`/api/v1/documents/${documentId}/extract-nachtrag`, {
         method: "POST",
       });
 

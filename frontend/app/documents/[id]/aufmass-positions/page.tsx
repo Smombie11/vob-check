@@ -42,7 +42,7 @@ export default function DocumentAufmassPositionsPage() {
       setIsLoading(true);
       setErrorMessage("");
 
-      const response = await fetch(`http://127.0.0.1:8000/api/v1/documents/${documentId}/aufmass-positions`, {
+      const response = await fetch(`/api/v1/documents/${documentId}/aufmass-positions`, {
         method: "GET",
       });
 
@@ -76,7 +76,7 @@ export default function DocumentAufmassPositionsPage() {
     setExtractError("");
 
     try {
-      const response = await fetch(`http://127.0.0.1:8000/api/v1/documents/${documentId}/extract-aufmass`, {
+      const response = await fetch(`/api/v1/documents/${documentId}/extract-aufmass`, {
         method: "POST",
       });
 
@@ -107,7 +107,7 @@ export default function DocumentAufmassPositionsPage() {
     setExtractKiSuccess(false);
 
     try {
-      const response = await fetch(`http://127.0.0.1:8000/api/v1/documents/${documentId}/extract-aufmass-ki`, {
+      const response = await fetch(`/api/v1/documents/${documentId}/extract-aufmass-ki`, {
         method: "POST",
       });
 

@@ -51,9 +51,9 @@ export default function ProjectDetailPage() {
       setErrorMessage("");
 
       const [projectsResponse, documentsResponse, tasksResponse] = await Promise.all([
-        fetch("http://127.0.0.1:8000/api/v1/projects"),
-        fetch(`http://127.0.0.1:8000/api/v1/documents?project_id=${projectId}`),
-        fetch(`http://127.0.0.1:8000/api/v1/agent/tasks?project_id=${projectId}`),
+        fetch("/api/v1/projects"),
+        fetch(`/api/v1/documents?project_id=${projectId}`),
+        fetch(`/api/v1/agent/tasks?project_id=${projectId}`),
       ]);
 
       if (!projectsResponse.ok) {

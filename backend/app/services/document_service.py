@@ -34,7 +34,7 @@ class DocumentService:
             raise HTTPException(status_code=413, detail="Datei überschreitet die maximale Größe von 50 MB.")
 
     # Speichert die hochgeladene PDF-Datei und legt den DB-Eintrag an.
-    async def save(self, file: UploadFile, project_id: str) -> Document:
+    async def save(self, file: UploadFile, project_id: str, user_id: str = "default") -> Document:
         self.validate(file)
 
         document_id = str(uuid4())
@@ -49,6 +49,7 @@ class DocumentService:
         document = Document(
             id=document_id,
             project_id=project_id,
+            user_id=user_id,
             filename=file.filename or "upload.pdf",
             file_path=relative_path,
             file_size=len(file_contents),

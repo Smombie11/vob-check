@@ -19,3 +19,4 @@ class Project(SQLModel, table=True):
         default_factory=lambda: datetime.now(UTC),
         sa_column_kwargs={"onupdate": lambda: datetime.now(UTC)},
     )
+    user_id: str = Field(default="default", index=True)

@@ -45,6 +45,7 @@ class AgentPlannerService:
             for task_type, priority in task_specs:
                 task = AgentTask(
                     project_id=project_id,
+                    user_id=document.user_id if hasattr(document, "user_id") else "default",
                     document_id=document_id,
                     task_type=task_type,
                     status="pending",

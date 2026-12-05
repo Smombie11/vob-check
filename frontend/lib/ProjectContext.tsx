@@ -38,7 +38,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     const loadProjects = async () => {
       try {
         setIsLoading(true);
-        const response = await fetch("http://127.0.0.1:8000/api/v1/projects", {
+        const response = await fetch("/api/v1/projects", {
           method: "GET",
         });
 

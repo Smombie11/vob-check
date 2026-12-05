@@ -67,7 +67,7 @@ export default function DocumentComparisonsPage() {
       setIsLoading(true);
       setErrorMessage("");
 
-      const response = await fetch(`http://127.0.0.1:8000/api/v1/documents/${documentId}/comparisons`, {
+      const response = await fetch(`/api/v1/documents/${documentId}/comparisons`, {
         method: "GET",
       });
 
@@ -96,7 +96,7 @@ export default function DocumentComparisonsPage() {
       setIsLoading(true);
       setErrorMessage("");
 
-      const response = await fetch(`http://127.0.0.1:8000/api/v1/documents/${documentId}/positions`, {
+      const response = await fetch(`/api/v1/documents/${documentId}/positions`, {
         method: "GET",
       });
 
@@ -116,7 +116,7 @@ export default function DocumentComparisonsPage() {
 
   const loadDocumentsByType = async () => {
     try {
-      const response = await fetch("http://127.0.0.1:8000/api/v1/documents/grouped-by-type", {
+      const response = await fetch("/api/v1/documents/grouped-by-type", {
         method: "GET",
       });
       if (!response.ok) throw new Error("Dokumente konnten nicht geladen werden.");
@@ -156,7 +156,7 @@ export default function DocumentComparisonsPage() {
       if (aufmassId) params.set("aufmass_document_id", aufmassId);
 
       const response = await fetch(
-        `http://127.0.0.1:8000/api/v1/documents/${documentId}/compare?${params}`,
+        `/api/v1/documents/${documentId}/compare?${params}`,
         {
           method: "POST",
         },
@@ -188,7 +188,7 @@ export default function DocumentComparisonsPage() {
     setCompareError("");
 
     try {
-      const url = `http://127.0.0.1:8000/api/v1/documents/${documentId}/report`;
+      const url = `/api/v1/documents/${documentId}/report`;
       const response = await fetch(url);
       if (!response.ok) {
         let detail = "PDF-Bericht konnte nicht erstellt werden.";

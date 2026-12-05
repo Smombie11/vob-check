@@ -114,7 +114,7 @@ class ExcelImportService:
         # Standard: LV
         return "lv"
 
-    async def import_lv(self, file: UploadFile, project_id: str) -> tuple[Document, int]:
+    async def import_lv(self, file: UploadFile, project_id: str, user_id: str = "default") -> tuple[Document, int]:
         """Liest die Excel-Datei und speichert die LV-Positionen."""
         self.validate(file)
 
@@ -204,6 +204,7 @@ class ExcelImportService:
         document = Document(
             id=document_id,
             project_id=project_id,
+            user_id=user_id,
             filename=file.filename or "upload.xlsx",
             file_path=relative_path,
             file_size=len(contents),

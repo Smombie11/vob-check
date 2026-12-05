@@ -51,7 +51,7 @@ export default function RulesPage() {
       setIsLoading(true);
       setErrorMessage("");
 
-      const response = await fetch(`http://127.0.0.1:8000/api/v1/documents/${documentId}/violations`, {
+      const response = await fetch(`/api/v1/documents/${documentId}/violations`, {
         method: "GET",
       });
 
@@ -76,7 +76,7 @@ export default function RulesPage() {
     setCheckError("");
 
     try {
-      const response = await fetch(`http://127.0.0.1:8000/api/v1/documents/${documentId}/check-rules`, {
+      const response = await fetch(`/api/v1/documents/${documentId}/check-rules`, {
         method: "POST",
       });
 

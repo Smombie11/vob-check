@@ -11,6 +11,7 @@ class ComparisonResult(SQLModel, table=True):
 
     id: str = Field(default_factory=lambda: str(uuid4()), primary_key=True)
     project_id: str = Field(default="default", index=True)
+    user_id: str = Field(default="default", index=True)
     lv_document_id: str = Field(index=True)
     lv_position_id: str
     rechnung_position_id: str | None = Field(default=None)

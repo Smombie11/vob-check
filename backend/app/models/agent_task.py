@@ -47,6 +47,9 @@ class AgentTask(SQLModel, table=True):
     )
     """Zeitpunkt der letzten Aktualisierung der Aufgabe in UTC."""
 
+    user_id: str = Field(default="default", index=True)
+    """Benutzerkennung, die angibt, welchem Benutzer die Aufgabe zugewiesen ist."""
+
 
 class AgentLog(SQLModel, table=True):
     """Protokolliert Aktionen, die im Rahmen einer Agenten-Aufgabe ausgeführt wurden."""

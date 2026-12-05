@@ -46,8 +46,8 @@ export default function UploadPage() {
 
     const endpoint =
       mode === "pdf"
-        ? "http://127.0.0.1:8000/api/v1/documents/upload"
-        : "http://127.0.0.1:8000/api/v1/documents/upload-excel";
+        ? "/api/v1/documents/upload"
+        : "/api/v1/documents/upload-excel";
 
     setStatus("uploading");
     setErrorMessage("");

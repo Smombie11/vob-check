@@ -14,6 +14,7 @@ from app.models.nachtrag_position import NachtragPosition
 from app.models.project import Project
 from app.models.rechnung_position import RechnungPosition
 from app.models.rule_violation import RuleViolation
+from app.models.user import User
 
 __all__ = [
     "AgentLog",
@@ -32,4 +33,5 @@ __all__ = [
     "ProjectMemory",
     "RechnungPosition",
     "RuleViolation",
+    "User",
 ]

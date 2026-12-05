@@ -7,6 +7,7 @@ from sqlmodel import select
 from app.db import get_session
 from app.models.aufmass_position import AufmassPosition
 from app.models.comparison_result import ComparisonResult
+from app.models.document import Document
 from app.models.lv_position import LVPosition
 from app.models.rechnung_position import RechnungPosition
 
@@ -267,6 +268,12 @@ class ComparisonService:
 
         results: list[ComparisonResult] = []
 
+        lv_user_id = "default"
+        with get_session() as session:
+            lv_document = session.get(Document, lv_document_id)
+            if lv_document is not None:
+                lv_user_id = lv_document.user_id
+
         for lv_pos in lv_positions:
             rechnung_pos = rechnung_by_oz.get(lv_pos.oz)
             aufmass_pos = aufmass_by_oz.get(lv_pos.oz)
@@ -326,6 +333,7 @@ class ComparisonService:
 
             result = ComparisonResult(
                 project_id="default",
+                user_id=lv_user_id,
                 lv_document_id=lv_document_id,
                 lv_position_id=lv_pos.id,
                 rechnung_position_id=rechnung_pos.id if rechnung_pos else None,

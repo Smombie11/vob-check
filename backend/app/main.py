@@ -1,15 +1,19 @@
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+import os
 
-from fastapi import FastAPI, File, Form, HTTPException, Response, UploadFile
+import httpx
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy import case, func
 from sqlmodel import select
 
+from app.core.auth import encode_user_token, get_current_user_id
 from app.core.config import settings
 from app.core.license import get_license_status, is_trial_expired
-from app.db import get_session
+from app.db import get_session, init_db
 from app.models.agent_task import AgentTask
 from app.models.aufmass_position import AufmassPosition
 from app.models.chat_message import ChatMessage
@@ -23,6 +27,7 @@ from app.models.nachtrag_position import NachtragPosition
 from app.models.project import Project
 from app.models.rechnung_position import RechnungPosition
 from app.models.rule_violation import RuleViolation
+from app.models.user import User
 from app.services.agent_orchestrator_service import agent_orchestrator_service
 from app.services.agent_watcher_service import agent_watcher_service
 from app.services.aufmass_extractor_service import AufmassExtractorService
@@ -44,6 +49,7 @@ from app.services.pdf_report_service import PdfReportService
 from app.services.rechnung_extractor_service import RechnungExtractorService
 from app.services.rule_service import RuleService
 from app.services.settings_service import settings_service
+import bcrypt
 
 class GroqKeyInput(BaseModel):
     """Eingabe für einen Groq-API-Key."""
@@ -72,6 +78,11 @@ class ProjectUpdateInput(BaseModel):
     description: str | None = None
 
 
+class AuthTokenInput(BaseModel):
+    email: str
+    password: str
+
+
 app = FastAPI(title=settings.app_name, version="0.1.0")
 app.add_middleware(
     CORSMiddleware,
@@ -80,24 +91,46 @@ app.add_middleware(
         "http://localhost:3000",
         "http://127.0.0.1:3001",
         "http://localhost:3001",
+        *[origin.strip() for origin in os.getenv("CORS_ORIGINS", "").split(",") if origin.strip()],
     ],
+    allow_origin_regex=r"https://.*\.railway\.app",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 
+@app.on_event("startup")
+def startup_initialize_database() -> None:
+    """Initialisiert die Datenbank und legt den initialen Admin-Benutzer an."""
+    init_db()
+
+    admin_email = "admin@vob-check.de"
+    with get_session() as session:
+        admin = session.exec(select(User).where(User.email == admin_email)).first()
+        if admin is None:
+            password_hash = bcrypt.hashpw(b"admin123", bcrypt.gensalt()).decode("utf-8")
+            admin = User(
+                id=admin_email,
+                email=admin_email,
+                password_hash=password_hash,
+                role="admin",
+            )
+            session.add(admin)
+            session.commit()
+            print("[INIT] Admin-User angelegt: admin@vob-check.de")
+
+
 # =====================================================================
 # Trial-Lizenz-Middleware
 # =====================================================================
-from fastapi import Request
-from fastapi.responses import JSONResponse
-
-
 @app.middleware("http")
 async def check_license_middleware(request: Request, call_next):
     """Blockiert alle API-Calls, wenn die Trial-Version abgelaufen ist."""
-    if request.url.path in ("/health", "/api/v1/license", "/docs", "/openapi.json"):
+    if not request.url.path.startswith("/api/v1"):
+        return await call_next(request)
+
+    if request.url.path in ("/api/v1/license", "/health", "/docs", "/openapi.json"):
         return await call_next(request)
 
     if is_trial_expired():
@@ -141,8 +174,9 @@ def health_check() -> dict[str, str]:
 async def upload_document(
     file: UploadFile = File(...),
     project_id: str = Form("default"),
+    user_id: str = Depends(get_current_user_id),
 ) -> Document:
-    document = await document_service.save(file, project_id=project_id)
+    document = await document_service.save(file, project_id=project_id, user_id=user_id)
     print(f"[UPLOAD] Rufe Agent für {document.id} auf (project_id={project_id})")
     agent_watcher_service.on_document_uploaded(document.id, project_id=project_id)
     return document
@@ -157,10 +191,13 @@ def _normalize_datetime(value):
     return value.astimezone(UTC)
 
 
-def _get_latest_task_by_document(session):
+def _get_latest_task_by_document(session, user_id: str = "default"):
     """Gibt für jedes Dokument den neuesten Task-Status zurück."""
     all_tasks = session.exec(
-        select(AgentTask).where(AgentTask.document_id.is_not(None))
+        select(AgentTask).where(
+            AgentTask.document_id.is_not(None),
+            AgentTask.user_id == user_id,
+        )
     ).all()
 
     latest_by_document: dict[str, AgentTask] = {}
@@ -186,14 +223,17 @@ def _get_latest_task_by_document(session):
     return latest_by_document
 
 
-def purge_stale_error_tasks(session, max_age_days: int = 7) -> int:
+def purge_stale_error_tasks(session, max_age_days: int = 7, user_id: str = "default") -> int:
     """Entfernt veraltete Fehler-Tasks, auch wenn ein späterer Task für dasselbe Dokument bereits erfolgreich war."""
     cutoff = datetime.now(UTC) - timedelta(days=max_age_days)
     tasks = session.exec(
-        select(AgentTask).where(AgentTask.document_id.is_not(None))
+        select(AgentTask).where(
+            AgentTask.document_id.is_not(None),
+            AgentTask.user_id == user_id,
+        )
     ).all()
 
-    latest_by_document = _get_latest_task_by_document(session)
+    latest_by_document = _get_latest_task_by_document(session, user_id)
     stale_ids: set[str] = set()
 
     for task in tasks:
@@ -221,9 +261,9 @@ def purge_stale_error_tasks(session, max_age_days: int = 7) -> int:
     return len(stale_ids)
 
 
-def get_agent_status_counts(session):
+def get_agent_status_counts(session, user_id: str = "default"):
     """Ermittelt den aktuellen Status je Dokument anhand des neuesten Tasks."""
-    latest_by_document = _get_latest_task_by_document(session)
+    latest_by_document = _get_latest_task_by_document(session, user_id)
 
     counts = {"pending": 0, "running": 0, "done": 0, "error": 0}
     for task in latest_by_document.values():
@@ -234,11 +274,11 @@ def get_agent_status_counts(session):
 
 
 @app.get("/api/v1/agent/status")
-def agent_status() -> dict:
+def agent_status(user_id: str = Depends(get_current_user_id)) -> dict:
     """Liefert den aktuellen Agenten-Status pro Dokument."""
     with get_session() as session:
-        purge_stale_error_tasks(session, max_age_days=7)
-        return get_agent_status_counts(session)
+        purge_stale_error_tasks(session, max_age_days=7, user_id=user_id)
+        return get_agent_status_counts(session, user_id=user_id)
 
 
 @app.post("/api/v1/agent/run")
@@ -249,10 +289,10 @@ def agent_run() -> dict:
 
 
 @app.get("/api/v1/agent/tasks")
-def agent_tasks(project_id: str | None = None) -> list[dict]:
+def agent_tasks(project_id: str | None = None, user_id: str = Depends(get_current_user_id)) -> list[dict]:
     """Liefert alle Agenten-Tasks."""
     with get_session() as session:
-        query = select(AgentTask)
+        query = select(AgentTask).where(AgentTask.user_id == user_id)
         if project_id is not None:
             query = query.where(AgentTask.project_id == project_id)
         tasks = session.exec(query.order_by(AgentTask.created_at.desc()).limit(50)).all()
@@ -284,20 +324,20 @@ def stop_watch_folder() -> dict:
 
 
 @app.get("/api/v1/projects", response_model=list[Project])
-def list_projects() -> list[Project]:
+def list_projects(user_id: str = Depends(get_current_user_id)) -> list[Project]:
     """Liefert alle Projekte."""
     with get_session() as session:
-        projects = session.exec(select(Project).order_by(Project.created_at)).all()
+        projects = session.exec(select(Project).where(Project.user_id == user_id).order_by(Project.created_at)).all()
         return list(projects)
 
 
 @app.post("/api/v1/projects", response_model=Project)
-def create_project(payload: ProjectCreateInput) -> Project:
+def create_project(payload: ProjectCreateInput, user_id: str = Depends(get_current_user_id)) -> Project:
     """Erstellt ein neues Projekt."""
     name = payload.name.strip()
     if not name:
         raise HTTPException(status_code=400, detail="Projektname darf nicht leer sein.")
-    project = Project(name=name, description=payload.description)
+    project = Project(name=name, description=payload.description, user_id=user_id)
     with get_session() as session:
         session.add(project)
         session.commit()
@@ -306,11 +346,11 @@ def create_project(payload: ProjectCreateInput) -> Project:
 
 
 @app.put("/api/v1/projects/{project_id}", response_model=Project)
-def update_project(project_id: str, payload: ProjectUpdateInput) -> Project:
+def update_project(project_id: str, payload: ProjectUpdateInput, user_id: str = Depends(get_current_user_id)) -> Project:
     """Aktualisiert ein Projekt."""
     with get_session() as session:
         project = session.get(Project, project_id)
-        if project is None:
+        if project is None or project.user_id != user_id:
             raise HTTPException(status_code=404, detail="Projekt nicht gefunden.")
         if payload.name is not None:
             project.name = payload.name.strip()
@@ -323,15 +363,18 @@ def update_project(project_id: str, payload: ProjectUpdateInput) -> Project:
 
 
 @app.delete("/api/v1/projects/{project_id}", status_code=204)
-def delete_project(project_id: str) -> Response:
+def delete_project(project_id: str, user_id: str = Depends(get_current_user_id)) -> Response:
     """Löscht ein Projekt (nur wenn keine Dokumente)."""
     if project_id == "default":
         raise HTTPException(status_code=400, detail="Default-Projekt kann nicht gelöscht werden.")
     with get_session() as session:
         project = session.get(Project, project_id)
-        if project is None:
+        if project is None or project.user_id != user_id:
             raise HTTPException(status_code=404, detail="Projekt nicht gefunden.")
-        documents = session.exec(select(Document).where(Document.project_id == project_id)).all()
+        documents = session.exec(select(Document).where(
+            Document.project_id == project_id,
+            Document.user_id == user_id,
+        )).all()
         if documents:
             raise HTTPException(
                 status_code=400,
@@ -343,17 +386,17 @@ def delete_project(project_id: str) -> Response:
 
 
 @app.post("/api/v1/documents/upload-excel", response_model=Document)
-async def upload_excel_document(file: UploadFile = File(...)) -> Document:
+async def upload_excel_document(file: UploadFile = File(...), user_id: str = Depends(get_current_user_id)) -> Document:
     """Lädt eine Excel-Datei hoch und legt LV-Positionen direkt an."""
-    document, count = await excel_import_service.import_lv(file, project_id="default")
+    document, count = await excel_import_service.import_lv(file, project_id="default", user_id=user_id)
     return document
 
 
 # Liste aller Dokumente.
 @app.get("/api/v1/documents", response_model=list[Document])
-def list_documents(project_id: str | None = None) -> list[Document]:
+def list_documents(project_id: str | None = None, user_id: str = Depends(get_current_user_id)) -> list[Document]:
     with get_session() as session:
-        query = select(Document)
+        query = select(Document).where(Document.user_id == user_id)
         if project_id is not None:
             query = query.where(Document.project_id == project_id)
         documents = session.exec(query.order_by(Document.uploaded_at.desc())).all()
@@ -361,14 +404,14 @@ def list_documents(project_id: str | None = None) -> list[Document]:
 
 
 @app.get("/api/v1/documents/grouped-by-type")
-def list_documents_grouped_by_type() -> dict:
+def list_documents_grouped_by_type(user_id: str = Depends(get_current_user_id)) -> dict:
     """Liefert alle Dokumente gruppiert nach Typ (lv, rechnung, aufmass, nachtrag).
 
     Fuer jede Gruppe: Liste von {id, filename, status, uploaded_at}.
     Dokumente ohne Klassifikation werden unter 'unknown' gelistet.
     """
     with get_session() as session:
-        documents = session.exec(select(Document)).all()
+        documents = session.exec(select(Document).where(Document.user_id == user_id)).all()
         types = session.exec(select(DocumentType)).all()
 
     type_by_doc = {t.document_id: t.type for t in types}
@@ -399,7 +442,7 @@ def list_documents_grouped_by_type() -> dict:
 
 
 @app.delete("/api/v1/documents/{document_id}", status_code=204)
-def delete_document(document_id: str) -> Response:
+def delete_document(document_id: str, user_id: str = Depends(get_current_user_id)) -> Response:
     with get_session() as session:
         document = session.get(Document, document_id)
         if document is None:
@@ -433,7 +476,7 @@ def delete_document(document_id: str) -> Response:
 
 
 @app.put("/api/v1/documents/{document_id}/project")
-def move_document_to_project(document_id: str, project_id: str = Form(...)) -> Document:
+def move_document_to_project(document_id: str, project_id: str = Form(...), user_id: str = Depends(get_current_user_id)) -> Document:
     """Verschiebt ein Dokument in ein anderes Projekt."""
     with get_session() as session:
         document = session.get(Document, document_id)
@@ -441,8 +484,12 @@ def move_document_to_project(document_id: str, project_id: str = Form(...)) -> D
             raise HTTPException(status_code=404, detail="Dokument nicht gefunden.")
 
         project = session.get(Project, project_id)
-        if project is None:
+        if project is None or project.user_id != user_id:
             raise HTTPException(status_code=404, detail="Projekt nicht gefunden.")
+
+        # Prüfen, ob der Benutzer der Eigentümer des Projekts und des Dokuments ist
+        if document.user_id != user_id or project.user_id != user_id:
+            raise HTTPException(status_code=403, detail="Keine Berechtigung zum Verschieben dieses Dokuments.")
 
         document.project_id = project_id
         session.add(document)
@@ -724,9 +771,13 @@ def compare_document(
 def list_document_comparisons(
     lv_document_id: str,
     project_id: str | None = None,
+    user_id: str = Depends(get_current_user_id),
 ) -> list[ComparisonResult]:
     with get_session() as session:
-        query = select(ComparisonResult).where(ComparisonResult.lv_document_id == lv_document_id)
+        query = select(ComparisonResult).where(
+            ComparisonResult.lv_document_id == lv_document_id,
+            ComparisonResult.user_id == user_id,
+        )
         if project_id is not None:
             query = query.where(ComparisonResult.project_id == project_id)
         return list(session.exec(query).all())
@@ -753,3 +804,69 @@ def extract_invoice_summary(document_id: str) -> InvoiceSummary:
 @app.get("/api/v1/documents/{document_id}/summary", response_model=InvoiceSummary | None)
 def get_invoice_summary(document_id: str) -> InvoiceSummary | None:
     return invoice_summary_service.get_summary(document_id)
+
+
+@app.post("/api/v1/auth/token")
+def create_auth_token(payload: AuthTokenInput) -> dict:
+    email = payload.email.strip().lower()
+    with get_session() as session:
+        user = session.exec(select(User).where(User.email == email)).first()
+
+    if user is None:
+        raise HTTPException(status_code=401, detail="Ungültige Zugangsdaten")
+
+    try:
+        password_valid = bcrypt.checkpw(
+            payload.password.encode("utf-8"),
+            user.password_hash.encode("utf-8"),
+        )
+    except (ValueError, UnicodeEncodeError):
+        password_valid = False
+
+    if not password_valid:
+        raise HTTPException(status_code=401, detail="Ungültige Zugangsdaten")
+
+    return {
+        "access_token": encode_user_token(user.id),
+        "token_type": "bearer",
+        "user_id": user.id,
+        "role": user.role,
+    }
+
+
+@app.get("/api/v1/auth/me")
+def auth_me(user_id: str = Depends(get_current_user_id)) -> dict:
+    return {"user_id": user_id}
+
+
+@app.api_route("/{full_path:path}", methods=["GET", "HEAD"])
+async def proxy_frontend(request: Request, full_path: str) -> Response:
+    """Leitet Frontend-Seiten und Assets an den internen Next.js-Server."""
+    if full_path.startswith("api/v1/"):
+        raise HTTPException(status_code=404, detail="API-Route nicht gefunden")
+
+    target_url = f"http://127.0.0.1:3000/{full_path}"
+    if request.url.query:
+        target_url += f"?{request.url.query}"
+
+    headers = dict(request.headers)
+    headers.pop("host", None)
+
+    async with httpx.AsyncClient(follow_redirects=False) as client:
+        upstream = await client.request(
+            request.method,
+            target_url,
+            headers=headers,
+            content=await request.body(),
+        )
+
+    response_headers = dict(upstream.headers)
+    for header in ("content-length", "transfer-encoding", "connection"):
+        response_headers.pop(header, None)
+
+    return Response(
+        content=upstream.content,
+        status_code=upstream.status_code,
+        headers=response_headers,
+        media_type=upstream.headers.get("content-type"),
+    )

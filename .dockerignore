@@ -1,0 +1,9 @@
+**/.git
+**/.next
+**/node_modules
+**/__pycache__
+**/*.pyc
+**/*.bak
+**/*.bak*
+VOB-Check-Windows/
+installer/output/

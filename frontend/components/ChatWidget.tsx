@@ -31,7 +31,7 @@ export function ChatWidget({ documentId: propDocumentId }: ChatWidgetProps) {
     setErrorMessage('');
 
     try {
-      const url = new URL('http://127.0.0.1:8000/api/v1/chat/history');
+      const url = new URL('/api/v1/chat/history', window.location.origin);
       if (documentId) {
         url.searchParams.set('document_id', documentId);
       }
@@ -79,7 +79,7 @@ export function ChatWidget({ documentId: propDocumentId }: ChatWidgetProps) {
     setInput('');
 
     try {
-      const response = await fetch('http://127.0.0.1:8000/api/v1/chat/ask', {
+      const response = await fetch('/api/v1/chat/ask', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -115,7 +115,7 @@ export function ChatWidget({ documentId: propDocumentId }: ChatWidgetProps) {
     }
 
     try {
-      const url = new URL('http://127.0.0.1:8000/api/v1/chat/history');
+      const url = new URL('/api/v1/chat/history', window.location.origin);
       if (documentId) {
         url.searchParams.set('document_id', documentId);
       }

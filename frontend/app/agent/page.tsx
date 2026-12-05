@@ -12,7 +12,7 @@ type AgentTask = {
   created_at: string;
 };
 
-const API_BASE = "http://127.0.0.1:8000";
+const API_BASE = "";
 
 export default function AgentPage() {
   const [status, setStatus] = useState({ pending: 0, running: 0, done: 0, error: 0 });

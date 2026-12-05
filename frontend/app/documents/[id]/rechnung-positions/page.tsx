@@ -42,7 +42,7 @@ export default function DocumentRechnungPositionsPage() {
       setIsLoading(true);
       setErrorMessage("");
 
-      const response = await fetch(`http://127.0.0.1:8000/api/v1/documents/${documentId}/rechnung-positions`, {
+      const response = await fetch(`/api/v1/documents/${documentId}/rechnung-positions`, {
         method: "GET",
       });
 
@@ -76,7 +76,7 @@ export default function DocumentRechnungPositionsPage() {
     setExtractError("");
 
     try {
-      const response = await fetch(`http://127.0.0.1:8000/api/v1/documents/${documentId}/extract-rechnung`, {
+      const response = await fetch(`/api/v1/documents/${documentId}/extract-rechnung`, {
         method: "POST",
       });
 
@@ -106,7 +106,7 @@ export default function DocumentRechnungPositionsPage() {
     setExtractKiSuccess(false);
 
     try {
-      const response = await fetch(`http://127.0.0.1:8000/api/v1/documents/${documentId}/extract-rechnung-ki`, {
+      const response = await fetch(`/api/v1/documents/${documentId}/extract-rechnung-ki`, {
         method: "POST",
       });
 

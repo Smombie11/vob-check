@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 
 import { NavLinks } from "@/lib/NavLinks";
 
-const API_BASE = "http://127.0.0.1:8000";
+const API_BASE = "";
 
 export default function SettingsPage() {
   const [status, setStatus] = useState<{
@@ -26,7 +26,7 @@ export default function SettingsPage() {
     setSuccessMessage("");
 
     try {
-      const response = await fetch(`${API_BASE}/api/v1/settings/groq`);
+      const response = await fetch(`/api/v1/settings/groq`);
       if (!response.ok) {
         throw new Error("Status konnte nicht geladen werden.");
       }
@@ -48,7 +48,7 @@ export default function SettingsPage() {
     setSuccessMessage("");
 
     try {
-      const response = await fetch(`${API_BASE}/api/v1/settings/groq`, {
+      const response = await fetch(`/api/v1/settings/groq`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -79,7 +79,7 @@ export default function SettingsPage() {
     setSuccessMessage("");
 
     try {
-      const response = await fetch(`${API_BASE}/api/v1/settings/groq/test`, {
+      const response = await fetch(`/api/v1/settings/groq/test`, {
         method: "POST",
       });
 
@@ -105,7 +105,7 @@ export default function SettingsPage() {
     setSuccessMessage("");
 
     try {
-      const response = await fetch(`${API_BASE}/api/v1/settings/groq`, {
+      const response = await fetch(`/api/v1/settings/groq`, {
         method: "DELETE",
       });
 

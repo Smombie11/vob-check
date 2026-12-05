@@ -49,7 +49,7 @@ export default function DocumentPagesPage() {
         setIsLoading(true);
         setErrorMessage("");
 
-        const response = await fetch(`http://127.0.0.1:8000/api/v1/documents/${documentId}/pages`, {
+        const response = await fetch(`/api/v1/documents/${documentId}/pages`, {
           method: "GET",
         });
 
@@ -84,7 +84,7 @@ export default function DocumentPagesPage() {
     setClassifyLoading(true);
     setClassifyError("");
     try {
-      const response = await fetch(`http://127.0.0.1:8000/api/v1/documents/${documentId}/classify`, {
+      const response = await fetch(`/api/v1/documents/${documentId}/classify`, {
         method: "POST",
       });
       if (!response.ok) {

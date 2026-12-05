@@ -51,7 +51,7 @@ export default function DocumentPositionsPage() {
       setIsLoading(true);
       setErrorMessage("");
 
-      const response = await fetch(`http://127.0.0.1:8000/api/v1/documents/${documentId}/positions`, {
+      const response = await fetch(`/api/v1/documents/${documentId}/positions`, {
         method: "GET",
       });
 
@@ -85,7 +85,7 @@ export default function DocumentPositionsPage() {
     setExtractError("");
 
     try {
-      const response = await fetch(`http://127.0.0.1:8000/api/v1/documents/${documentId}/extract`, {
+      const response = await fetch(`/api/v1/documents/${documentId}/extract`, {
         method: "POST",
       });
 
@@ -115,7 +115,7 @@ export default function DocumentPositionsPage() {
     setExtractKiSuccess(false);
 
     try {
-      const response = await fetch(`http://127.0.0.1:8000/api/v1/documents/${documentId}/extract-ki`, {
+      const response = await fetch(`/api/v1/documents/${documentId}/extract-ki`, {
         method: "POST",
       });
 
@@ -183,7 +183,7 @@ export default function DocumentPositionsPage() {
         value = editValue;
       }
 
-      const response = await fetch(`http://127.0.0.1:8000/api/v1/positions/${id}`, {
+      const response = await fetch(`/api/v1/positions/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ [field]: value }),

@@ -14,6 +14,9 @@ class Document(SQLModel, table=True):
     # Projektkennung; in Phase 1 fest auf "default" gesetzt.
     project_id: str = Field(default="default", index=True)
 
+    # Benutzerkennung; in Phase 1 fest auf "default" gesetzt.
+    user_id: str = Field(default="default", index=True)
+
     # Ursprünglicher Dateiname des Uploads.
     filename: str
 
