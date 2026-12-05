@@ -269,10 +269,12 @@ class ComparisonService:
         results: list[ComparisonResult] = []
 
         lv_user_id = "default"
+        lv_project_id = "default"
         with get_session() as session:
             lv_document = session.get(Document, lv_document_id)
             if lv_document is not None:
                 lv_user_id = lv_document.user_id
+                lv_project_id = lv_document.project_id
 
         for lv_pos in lv_positions:
             rechnung_pos = rechnung_by_oz.get(lv_pos.oz)
@@ -332,7 +334,7 @@ class ComparisonService:
             vob_ref = self._get_vob_reference(deviation_type)
 
             result = ComparisonResult(
-                project_id="default",
+                project_id=lv_project_id,
                 user_id=lv_user_id,
                 lv_document_id=lv_document_id,
                 lv_position_id=lv_pos.id,

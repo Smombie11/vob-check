@@ -805,8 +805,15 @@ def list_document_comparisons(
 @app.post("/api/v1/documents/{lv_document_id}/check-rules", response_model=list[RuleViolation])
 def check_document_rules(
     lv_document_id: str,
-    project_id: str = "default",
+    project_id: str | None = None,
 ) -> list[RuleViolation]:
+    with get_session() as session:
+        lv_document = session.get(Document, lv_document_id)
+        if lv_document is not None:
+            project_id = lv_document.project_id
+        elif project_id is None:
+            project_id = "default"
+
     return rule_service.check_all(lv_document_id, project_id)
 
 

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { NavLinks } from "@/lib/NavLinks";
+import { apiUrl } from "@/lib/api";
 
 type AgentTask = {
   id: string;
@@ -12,8 +13,6 @@ type AgentTask = {
   created_at: string;
 };
 
-const API_BASE = "";
-
 export default function AgentPage() {
   const [status, setStatus] = useState({ pending: 0, running: 0, done: 0, error: 0 });
   const [tasks, setTasks] = useState<AgentTask[]>([]);
@@ -22,7 +21,7 @@ export default function AgentPage() {
 
   const loadStatus = async () => {
     try {
-      const response = await fetch(`${API_BASE}/api/v1/agent/status`);
+      const response = await fetch(apiUrl("/agent/status"));
       if (!response.ok) {
         throw new Error("Status konnte nicht geladen werden.");
       }
@@ -40,7 +39,7 @@ export default function AgentPage() {
 
   const loadTasks = async () => {
     try {
-      const response = await fetch(`${API_BASE}/api/v1/agent/tasks`);
+      const response = await fetch(apiUrl("/agent/tasks"));
       if (!response.ok) {
         throw new Error("Aufgaben konnten nicht geladen werden.");
       }
@@ -54,7 +53,7 @@ export default function AgentPage() {
   const runAgent = async () => {
     setErrorMessage("");
     try {
-      const response = await fetch(`${API_BASE}/api/v1/agent/run`, {
+      const response = await fetch(apiUrl("/agent/run"), {
         method: "POST",
       });
 

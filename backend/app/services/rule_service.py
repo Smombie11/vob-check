@@ -50,7 +50,7 @@ class RuleService:
     # ------------------------------------------------------------------
     # Regel 1: Mengenabweichung
     # ------------------------------------------------------------------
-    def check_mengenabweichung(self, lv_document_id: str) -> list[RuleViolation]:
+    def check_mengenabweichung(self, lv_document_id: str, project_id: str | None = None) -> list[RuleViolation]:
         rule = self._find_rule("vob_b_2_3_mengenabweichung_10pct")
         if rule is None:
             return []
@@ -78,7 +78,7 @@ class RuleService:
                 )
 
                 violations.append(RuleViolation(
-                    project_id=comp.project_id,
+                    project_id=project_id or "default",
                     lv_document_id=lv_document_id,
                     rule_id=rule["id"],
                     rule_name=rule["name"],
@@ -89,7 +89,7 @@ class RuleService:
                     reason=reason,
                 ))
 
-            return self._save_violations(rule["id"], lv_document_id, "default", violations)
+            return self._save_violations(rule["id"], lv_document_id, project_id or "default", violations)
 
     # ------------------------------------------------------------------
     # Regel 2: Bürgschaft
@@ -519,9 +519,22 @@ class RuleService:
     # ------------------------------------------------------------------
     # Alle Regeln
     # ------------------------------------------------------------------
-    def check_all(self, lv_document_id: str, project_id: str = "default") -> list[RuleViolation]:
+    def check_all(self, lv_document_id: str, project_id: str | None = None) -> list[RuleViolation]:
+        with get_session() as session:
+            lv_document = session.get(Document, lv_document_id)
+            if lv_document is not None:
+                project_id = lv_document.project_id
+            elif project_id is None:
+                project_id = "default"
+
+            project_documents = session.exec(
+                select(Document).where(Document.project_id == project_id)
+            ).all()
+
+        print(f"[RULES] Prüfe {len(project_documents)} Dokumente für project_id={project_id}")
+
         violations: list[RuleViolation] = []
-        violations.extend(self.check_mengenabweichung(lv_document_id))
+        violations.extend(self.check_mengenabweichung(lv_document_id, project_id))
         violations.extend(self.check_buergschaft(project_id))
         violations.extend(self.check_nachtragsfrist(project_id))
         violations.extend(self.check_sicherheitseinbehalt(project_id))
@@ -544,6 +557,7 @@ class RuleService:
             results = session.exec(
                 select(RuleViolation)
                 .where(RuleViolation.project_id == project_id)
+                .where(RuleViolation.lv_document_id == lv_document_id)
             ).all()
 
             if not results:
