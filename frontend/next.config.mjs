@@ -2,7 +2,7 @@
 import withPWA from "next-pwa";
 
 const nextConfig = {
-  // Standalone-Build für das Container-Deployment
+  // Standalone-Build für dynamische Next.js-Routen
   output: "standalone",
   reactStrictMode: true,
   images: { unoptimized: true },

@@ -1,11 +1,11 @@
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-import os
 
 import httpx
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from sqlalchemy import case, func
 from sqlmodel import select
@@ -50,6 +50,7 @@ from app.services.rechnung_extractor_service import RechnungExtractorService
 from app.services.rule_service import RuleService
 from app.services.settings_service import settings_service
 import bcrypt
+import os
 
 class GroqKeyInput(BaseModel):
     """Eingabe für einen Groq-API-Key."""
@@ -84,6 +85,12 @@ class AuthTokenInput(BaseModel):
 
 
 app = FastAPI(title=settings.app_name, version="0.1.0")
+
+FRONTEND_DIR = Path(__file__).resolve().parents[2] / "frontend" / "standalone"
+NEXT_STATIC_DIR = FRONTEND_DIR / ".next" / "static"
+if NEXT_STATIC_DIR.exists():
+    app.mount("/_next/static", StaticFiles(directory=str(NEXT_STATIC_DIR)), name="next-static")
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -838,35 +845,35 @@ def create_auth_token(payload: AuthTokenInput) -> dict:
 def auth_me(user_id: str = Depends(get_current_user_id)) -> dict:
     return {"user_id": user_id}
 
+app.mount("/", StaticFiles(directory="app/frontend/out", html=True), name="static")
+
 
 @app.api_route("/{full_path:path}", methods=["GET", "HEAD"])
-async def proxy_frontend(request: Request, full_path: str) -> Response:
-    """Leitet Frontend-Seiten und Assets an den internen Next.js-Server."""
+async def serve_frontend(request: Request, full_path: str) -> Response:
+    """Leitet Frontend-Pfade an Next.js weiter und liefert index.html als Fallback."""
     if full_path.startswith("api/v1/"):
         raise HTTPException(status_code=404, detail="API-Route nicht gefunden")
+
+    relative_path = Path(full_path)
+    if not relative_path.is_absolute():
+        requested_file = FRONTEND_DIR / "public" / relative_path
+        if requested_file.is_file():
+            return FileResponse(requested_file)
 
     target_url = f"http://127.0.0.1:3000/{full_path}"
     if request.url.query:
         target_url += f"?{request.url.query}"
 
-    headers = dict(request.headers)
-    headers.pop("host", None)
-
     async with httpx.AsyncClient(follow_redirects=False) as client:
-        upstream = await client.request(
-            request.method,
-            target_url,
-            headers=headers,
-            content=await request.body(),
-        )
-
-    response_headers = dict(upstream.headers)
-    for header in ("content-length", "transfer-encoding", "connection"):
-        response_headers.pop(header, None)
+        upstream = await client.request(request.method, target_url)
 
     return Response(
         content=upstream.content,
         status_code=upstream.status_code,
-        headers=response_headers,
+        headers={
+            key: value
+            for key, value in upstream.headers.items()
+            if key.lower() not in {"content-length", "transfer-encoding", "connection"}
+        },
         media_type=upstream.headers.get("content-type"),
     )
