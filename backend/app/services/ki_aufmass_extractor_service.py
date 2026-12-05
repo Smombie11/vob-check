@@ -18,6 +18,16 @@ from app.services.ki_service import ki_service
 class KiAufmassExtractorService:
     """Extrahiert Aufmasspositionen aus OCR-Text mit KI."""
 
+    @staticmethod
+    def _quantity_present_in_text(quantity: float, page_text: str) -> bool:
+        candidates = {
+            str(quantity),
+            f"{quantity:.2f}",
+            str(quantity).replace(".", ","),
+            f"{quantity:.2f}".replace(".", ","),
+        }
+        return any(candidate in page_text for candidate in candidates if candidate)
+
     def extract(self, document_id: str) -> list[AufmassPosition]:
         """Extrahiert Aufmasspositionen aus dem Dokument mit KI."""
         if not ki_service.is_available:
@@ -71,12 +81,32 @@ class KiAufmassExtractorService:
                 print(f"[KI]   {len(parsed)} Aufmasspositionen erkannt")
 
                 for item in parsed:
+                    oz = str(item.get("oz", "")).strip()
+                    if not oz:
+                        continue
+
+                    oz_in_page = oz.rstrip(".") in page.text
+                    if not oz_in_page:
+                        continue
+
+                    quantity = item.get("quantity")
+                    if quantity is None:
+                        print(f"[AUFMASS] Keine Menge für OZ {oz} gefunden, setze 0.0")
+                        quantity = 0.0
+                    elif not isinstance(quantity, (int, float)):
+                        print(f"[AUFMASS] Keine Menge für OZ {oz} gefunden, setze 0.0")
+                        quantity = 0.0
+                    elif not self._quantity_present_in_text(float(quantity), page.text):
+                        print(f"[AUFMASS] Keine Menge für OZ {oz} gefunden, setze 0.0")
+                        quantity = 0.0
+
+                    print(f"[AUFMASS] OZ {oz}: Menge {quantity}")
                     positions.append(AufmassPosition(
                         document_id=document_id,
-                        oz=item["oz"],
+                        oz=oz,
                         description=item["description"],
                         unit=item["unit"],
-                        quantity=item["quantity"],
+                        quantity=quantity,
                         unit_price=item["unit_price"],
                         total_price=item["total_price"],
                         page_number=page.page_number,

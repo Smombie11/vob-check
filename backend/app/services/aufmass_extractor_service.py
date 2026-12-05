@@ -15,15 +15,51 @@ class AufmassExtractorService(BasePositionExtractorService[AufmassPosition]):
     def _get_expected_document_type(self) -> str:
         return "aufmass"
 
+    def _parse_page_text(self, document_id: str, page_number: int, page_text: str) -> list[AufmassPosition]:
+        positions = super()._parse_page_text(document_id, page_number, page_text)
+        for position in positions:
+            if position.quantity is None:
+                print(f"[AUFMASS] Keine Menge für OZ {position.oz} gefunden, setze 0.0")
+                position.quantity = 0.0
+            print(f"[AUFMASS] OZ {position.oz}: Menge {position.quantity}")
+        return positions
+
     def _post_process_format2(
         self, zahlen: list[str], rest: str
     ) -> tuple[float | None, float | None, float | None]:
         total_price = self._parse_german_float(zahlen[-1])
         unit_price = self._parse_german_float(zahlen[-2])
-        quantity = None
+        quantity = 0.0
         if len(zahlen) >= 3:
-            quantity = self._parse_german_float(zahlen[-3])
+            parsed_quantity = self._parse_german_float(zahlen[-3])
+            if parsed_quantity is not None:
+                quantity = parsed_quantity
         return quantity, unit_price, total_price
+
+    def _extract_format2(self, line: str) -> dict | None:
+        data = super()._extract_format2(line)
+        if data is not None and data["quantity"] is None:
+            oz = str(data["oz"])
+            print(f"[AUFMASS] Keine Menge für OZ {oz} gefunden, setze 0.0")
+            data["quantity"] = 0.0
+        return data
+
+    def _build_position_format5(self, oz, description, following, document_id, page_number):
+        position = super()._build_position_format5(
+            oz, description, following, document_id, page_number
+        )
+        if position.quantity is None:
+            print(f"[AUFMASS] Keine Menge für OZ {oz} gefunden, setze 0.0")
+            position.quantity = 0.0
+        return position
+
+    def _build_position(self, current: dict, document_id: str, page_number: int):
+        position = super()._build_position(current, document_id, page_number)
+        if position.quantity is None:
+            oz = str(position.oz)
+            print(f"[AUFMASS] Keine Menge für OZ {oz} gefunden, setze 0.0")
+            position.quantity = 0.0
+        return position
 
     def _parse_pipe_format(self, document_id: str, page_number: int, page_text: str) -> list[AufmassPosition]:
         """Parst Aufmaß-Pipe-Format: Pos | OZ | Beschr | Laenge | Breite | Hoehe | Menge | Einheit"""
@@ -98,7 +134,8 @@ class AufmassExtractorService(BasePositionExtractorService[AufmassPosition]):
             if len(description) > 250:
                 continue
             if quantity is None:
-                continue
+                print(f"[AUFMASS] Keine Menge für OZ {oz} gefunden, setze 0.0")
+                quantity = 0.0
 
             positions.append(
                 target_class(
