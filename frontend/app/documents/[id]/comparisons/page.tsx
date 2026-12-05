@@ -183,10 +183,37 @@ export default function DocumentComparisonsPage() {
     }
   };
 
-  const handleDownloadReport = () => {
+  const handleDownloadReport = async () => {
     if (!documentId) return;
-    const url = `http://127.0.0.1:8000/api/v1/documents/${documentId}/report`;
-    window.open(url, "_blank");
+    setCompareError("");
+
+    try {
+      const url = `http://127.0.0.1:8000/api/v1/documents/${documentId}/report`;
+      const response = await fetch(url);
+      if (!response.ok) {
+        let detail = "PDF-Bericht konnte nicht erstellt werden.";
+        try {
+          const data = await response.json();
+          if (typeof data?.detail === "string") detail = data.detail;
+        } catch {
+          // Die Detailmeldung ist nicht immer JSON.
+        }
+        throw new Error(detail);
+      }
+
+      const blob = await response.blob();
+      const downloadUrl = URL.createObjectURL(blob);
+      const link = window.document.createElement("a");
+      link.href = downloadUrl;
+      link.download = `pruefbericht_${documentId.slice(0, 8)}.pdf`;
+      window.document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(downloadUrl);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "PDF-Bericht konnte nicht erstellt werden.";
+      setCompareError(message);
+    }
   };
 
   const getStatusInfo = (status: string) => {

@@ -94,6 +94,8 @@ jobs:
           New-Item -ItemType Directory -Force -Path dist\VOB-Check\_internal\poppler | Out-Null
           Copy-Item -Recurse "$env:POPPLER_PATH\*" dist\VOB-Check\_internal\poppler\
 
+          Copy-Item version.txt dist\VOB-Check\version.txt
+
       - name: Install Inno Setup
         run: choco install innosetup --no-progress -y
 

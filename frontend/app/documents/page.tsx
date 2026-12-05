@@ -146,15 +146,23 @@ export default function DocumentsPage() {
     }
 
     const loadDocuments = async () => {
-      const projectId = activeProject.id;
-      const res = await fetch(`http://127.0.0.1:8000/api/v1/documents?project_id=${projectId}`);
-      if (!res.ok) {
-        throw new Error("Dokumente konnten nicht geladen werden.");
+      try {
+        setIsLoading(true);
+        setErrorMessage("");
+        const projectId = activeProject.id;
+        const res = await fetch(`http://127.0.0.1:8000/api/v1/documents?project_id=${projectId}`);
+        if (!res.ok) {
+          throw new Error("Dokumente konnten nicht geladen werden.");
+        }
+        const data = (await res.json()) as DocumentItem[];
+        setDocuments(data);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Beim Laden der Dokumente ist ein Fehler aufgetreten.";
+        setErrorMessage(message);
+        setDocuments([]);
+      } finally {
+        setIsLoading(false);
       }
-      const data = (await res.json()) as DocumentItem[];
-      setDocuments(data);
-      setIsLoading(false);
-      setErrorMessage("");
     };
 
     void loadDocuments();
