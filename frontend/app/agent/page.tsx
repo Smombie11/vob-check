@@ -170,7 +170,7 @@ export default function AgentPage() {
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <h2 className="mb-4 text-lg font-semibold">Letzte Aufgaben</h2>
         <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
+          <table className="min-w-full divide-y divide-slate-200 text-left text-xs md:text-sm">
             <thead>
               <tr className="text-slate-600">
                 <th className="pb-3 pr-4 font-medium">Task-ID</th>

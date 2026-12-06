@@ -243,13 +243,13 @@ export default function DocumentsPage() {
       ) : null}
 
       {!isLoading && documents.length > 0 ? (
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <table className="min-w-full divide-y divide-slate-200 text-left text-sm text-slate-700">
+        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <table className="min-w-full divide-y divide-slate-200 text-left text-xs md:text-sm text-slate-700">
             <thead className="bg-blue-50/60 text-slate-700">
               <tr>
                 <th className="px-5 py-4 text-xs font-semibold uppercase tracking-wide text-slate-600">Dateiname</th>
-                <th className="px-5 py-4 text-xs font-semibold uppercase tracking-wide text-slate-600">Größe</th>
-                <th className="px-5 py-4 text-xs font-semibold uppercase tracking-wide text-slate-600">Upload-Zeit</th>
+                <th className="hidden md:table-cell px-5 py-4 text-xs font-semibold uppercase tracking-wide text-slate-600">Größe</th>
+                <th className="hidden md:table-cell px-5 py-4 text-xs font-semibold uppercase tracking-wide text-slate-600">Upload-Zeit</th>
                 <th className="px-5 py-4 text-xs font-semibold uppercase tracking-wide text-slate-600">Status</th>
                 <th className="px-5 py-4 text-xs font-semibold uppercase tracking-wide text-slate-600">Aktion</th>
               </tr>
@@ -271,8 +271,8 @@ export default function DocumentsPage() {
                         {document.filename}
                       </Link>
                     </td>
-                    <td className="px-5 py-4">{document.file_size.toLocaleString("de-DE")} Bytes</td>
-                    <td className="px-5 py-4">{new Date(document.uploaded_at).toLocaleString("de-DE")}</td>
+                    <td className="hidden md:table-cell px-5 py-4">{document.file_size.toLocaleString("de-DE")} Bytes</td>
+                    <td className="hidden md:table-cell px-5 py-4">{new Date(document.uploaded_at).toLocaleString("de-DE")}</td>
                     <td className="px-5 py-4">
                       {(() => {
                         const badge = getStatusBadge(document.status);

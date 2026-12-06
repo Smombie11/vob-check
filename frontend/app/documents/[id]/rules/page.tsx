@@ -163,8 +163,8 @@ export default function RulesPage() {
       ) : null}
 
       {!isLoading && violations.length > 0 ? (
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <table className="min-w-full divide-y divide-slate-200 text-left text-sm text-slate-700">
+        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <table className="min-w-full divide-y divide-slate-200 text-left text-xs md:text-sm text-slate-700">
             <thead className="bg-blue-50/60 text-slate-700">
               <tr>
                 <th className="px-5 py-4 text-xs font-semibold uppercase tracking-wide text-slate-600">Status</th>

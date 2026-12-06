@@ -18,13 +18,15 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
   themeColor: "#0f172a",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="de">
-      <body>
+      <body className="p-4 md:p-8 [&_button]:min-h-11 [&_button]:min-w-11 [&_h1]:text-xl md:[&_h1]:text-3xl [&_h2]:text-lg md:[&_h2]:text-2xl">
         <ProjectProvider>
           {children}
         </ProjectProvider>

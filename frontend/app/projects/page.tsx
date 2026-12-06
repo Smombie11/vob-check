@@ -184,7 +184,7 @@ export default function ProjectsPage() {
 
       {!isLoading && projects.length > 0 ? (
         <div className={TABLE_CONTAINER}>
-          <table className="min-w-full divide-y divide-slate-200 text-left text-sm text-slate-700">
+          <table className="min-w-full divide-y divide-slate-200 text-left text-xs md:text-sm text-slate-700">
             <thead className="bg-blue-50/60 text-slate-700">
               <tr>
                 <th className={TH}>Name</th>

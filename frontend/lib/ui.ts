@@ -86,7 +86,7 @@ export const NAV_LINK_ACTIVE =
 
 // Tabellen-Container
 export const TABLE_CONTAINER =
-  "overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm";
+  "overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm";
 
 // Tabellen-Header (hellblau)
 export const THEAD = "bg-blue-50/60";

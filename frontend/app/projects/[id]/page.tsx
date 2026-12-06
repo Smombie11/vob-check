@@ -151,7 +151,7 @@ export default function ProjectDetailPage() {
               <div className={EMPTY_STATE}>Keine Dokumente in diesem Projekt.</div>
             ) : (
               <div className={TABLE_CONTAINER}>
-                <table className="min-w-full divide-y divide-slate-200 text-left text-sm text-slate-700">
+                <table className="min-w-full divide-y divide-slate-200 text-left text-xs md:text-sm text-slate-700">
                   <thead className="bg-blue-50/60 text-slate-700">
                     <tr>
                       <th className={TH}>Dateiname</th>
@@ -188,7 +188,7 @@ export default function ProjectDetailPage() {
               <div className={EMPTY_STATE}>Keine Tasks in diesem Projekt.</div>
             ) : (
               <div className={TABLE_CONTAINER}>
-                <table className="min-w-full divide-y divide-slate-200 text-left text-sm text-slate-700">
+                <table className="min-w-full divide-y divide-slate-200 text-left text-xs md:text-sm text-slate-700">
                   <thead className="bg-blue-50/60 text-slate-700">
                     <tr>
                       <th className={TH}>Task-Typ</th>
