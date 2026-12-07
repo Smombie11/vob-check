@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { NavLinks } from "@/lib/NavLinks";
 import { useEffect, useState } from "react";
+import { apiUrl } from "@/lib/api";
 
 type RechnungPositionItem = {
   id: string;
@@ -42,7 +43,7 @@ export default function DocumentRechnungPositionsPage() {
       setIsLoading(true);
       setErrorMessage("");
 
-      const response = await fetch(`/api/v1/documents/${documentId}/rechnung-positions`, {
+      const response = await fetch(apiUrl(`/documents/${documentId}/rechnung-positions`), {
         method: "GET",
       });
 
@@ -76,7 +77,7 @@ export default function DocumentRechnungPositionsPage() {
     setExtractError("");
 
     try {
-      const response = await fetch(`/api/v1/documents/${documentId}/extract-rechnung`, {
+      const response = await fetch(apiUrl(`/documents/${documentId}/extract-rechnung`), {
         method: "POST",
       });
 
@@ -106,7 +107,7 @@ export default function DocumentRechnungPositionsPage() {
     setExtractKiSuccess(false);
 
     try {
-      const response = await fetch(`/api/v1/documents/${documentId}/extract-rechnung-ki`, {
+      const response = await fetch(apiUrl(`/documents/${documentId}/extract-rechnung-ki`), {
         method: "POST",
       });
 

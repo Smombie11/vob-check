@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { NavLinks } from "@/lib/NavLinks";
 import { useEffect, useState } from "react";
+import { apiUrl } from "@/lib/api";
 
 type ComparisonItem = {
   id: string;
@@ -67,7 +68,7 @@ export default function DocumentComparisonsPage() {
       setIsLoading(true);
       setErrorMessage("");
 
-      const response = await fetch(`/api/v1/documents/${documentId}/comparisons`, {
+      const response = await fetch(apiUrl(`/documents/${documentId}/comparisons`), {
         method: "GET",
       });
 
@@ -96,7 +97,7 @@ export default function DocumentComparisonsPage() {
       setIsLoading(true);
       setErrorMessage("");
 
-      const response = await fetch(`/api/v1/documents/${documentId}/positions`, {
+      const response = await fetch(apiUrl(`/documents/${documentId}/positions`), {
         method: "GET",
       });
 
@@ -116,7 +117,7 @@ export default function DocumentComparisonsPage() {
 
   const loadDocumentsByType = async () => {
     try {
-      const response = await fetch("/api/v1/documents/grouped-by-type", {
+      const response = await fetch(apiUrl("/documents/grouped-by-type"), {
         method: "GET",
       });
       if (!response.ok) throw new Error("Dokumente konnten nicht geladen werden.");
@@ -156,7 +157,7 @@ export default function DocumentComparisonsPage() {
       if (aufmassId) params.set("aufmass_document_id", aufmassId);
 
       const response = await fetch(
-        `/api/v1/documents/${documentId}/compare?${params}`,
+        apiUrl(`/documents/${documentId}/compare?${params}`),
         {
           method: "POST",
         },
@@ -188,7 +189,7 @@ export default function DocumentComparisonsPage() {
     setCompareError("");
 
     try {
-      const url = `/api/v1/documents/${documentId}/report`;
+      const url = apiUrl(`/documents/${documentId}/report`);
       const response = await fetch(url);
       if (!response.ok) {
         let detail = "PDF-Bericht konnte nicht erstellt werden.";

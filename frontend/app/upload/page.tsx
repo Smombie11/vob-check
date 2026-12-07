@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ChangeEvent, FormEvent, useState } from "react";
 import { useProject } from "@/lib/ProjectContext";
+import { apiUrl } from "@/lib/api";
 
 type UploadStatus = "idle" | "uploading" | "uploaded" | "error";
 type UploadMode = "pdf" | "excel";
@@ -46,8 +47,8 @@ export default function UploadPage() {
 
     const endpoint =
       mode === "pdf"
-        ? "/api/v1/documents/upload"
-        : "/api/v1/documents/upload-excel";
+        ? apiUrl("/documents/upload")
+        : apiUrl("/documents/upload-excel");
 
     setStatus("uploading");
     setErrorMessage("");

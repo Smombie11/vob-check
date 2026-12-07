@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { NavLinks } from "@/lib/NavLinks";
+import { apiUrl } from "@/lib/api";
 import { BTN_OUTLINE_BLUE, INPUT, PAGE_CONTAINER, PAGE_HEADER, TABLE_CONTAINER, TH, TD, TD_STRONG, EMPTY_STATE, ERROR_BOX } from "@/lib/ui";
 
 type Project = {
@@ -51,9 +52,9 @@ export default function ProjectDetailPage() {
       setErrorMessage("");
 
       const [projectsResponse, documentsResponse, tasksResponse] = await Promise.all([
-        fetch("/api/v1/projects"),
-        fetch(`/api/v1/documents?project_id=${projectId}`),
-        fetch(`/api/v1/agent/tasks?project_id=${projectId}`),
+        fetch(apiUrl("/projects")),
+        fetch(apiUrl(`/documents?project_id=${projectId}`)),
+        fetch(apiUrl(`/agent/tasks?project_id=${projectId}`)),
       ]);
 
       if (!projectsResponse.ok) {

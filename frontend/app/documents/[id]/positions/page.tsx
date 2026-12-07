@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { NavLinks } from "@/lib/NavLinks";
 import { useEffect, useState } from "react";
+import { apiUrl } from "@/lib/api";
 
 type LVPositionItem = {
   id: string;
@@ -51,7 +52,7 @@ export default function DocumentPositionsPage() {
       setIsLoading(true);
       setErrorMessage("");
 
-      const response = await fetch(`/api/v1/documents/${documentId}/positions`, {
+      const response = await fetch(apiUrl(`/documents/${documentId}/positions`), {
         method: "GET",
       });
 
@@ -85,7 +86,7 @@ export default function DocumentPositionsPage() {
     setExtractError("");
 
     try {
-      const response = await fetch(`/api/v1/documents/${documentId}/extract`, {
+      const response = await fetch(apiUrl(`/documents/${documentId}/extract`), {
         method: "POST",
       });
 
@@ -115,7 +116,7 @@ export default function DocumentPositionsPage() {
     setExtractKiSuccess(false);
 
     try {
-      const response = await fetch(`/api/v1/documents/${documentId}/extract-ki`, {
+      const response = await fetch(apiUrl(`/documents/${documentId}/extract-ki`), {
         method: "POST",
       });
 
@@ -183,7 +184,7 @@ export default function DocumentPositionsPage() {
         value = editValue;
       }
 
-      const response = await fetch(`/api/v1/positions/${id}`, {
+      const response = await fetch(apiUrl(`/positions/${id}`), {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ [field]: value }),

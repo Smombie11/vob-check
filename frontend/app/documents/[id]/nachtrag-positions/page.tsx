@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { NavLinks } from "@/lib/NavLinks";
 import { useEffect, useState } from "react";
+import { apiUrl } from "@/lib/api";
 
 type NachtragPositionItem = {
   id: string;
@@ -39,7 +40,7 @@ export default function DocumentNachtragPositionsPage() {
       setIsLoading(true);
       setErrorMessage("");
 
-      const response = await fetch(`/api/v1/documents/${documentId}/nachtrag-positions`, {
+      const response = await fetch(apiUrl(`/documents/${documentId}/nachtrag-positions`), {
         method: "GET",
       });
 
@@ -73,7 +74,7 @@ export default function DocumentNachtragPositionsPage() {
     setExtractError("");
 
     try {
-      const response = await fetch(`/api/v1/documents/${documentId}/extract-nachtrag`, {
+      const response = await fetch(apiUrl(`/documents/${documentId}/extract-nachtrag`), {
         method: "POST",
       });
 

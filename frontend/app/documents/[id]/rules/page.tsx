@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { NavLinks } from "@/lib/NavLinks";
 import { useEffect, useState } from "react";
+import { apiUrl } from "@/lib/api";
 
 type RuleViolationItem = {
   id: string;
@@ -51,7 +52,7 @@ export default function RulesPage() {
       setIsLoading(true);
       setErrorMessage("");
 
-      const response = await fetch(`/api/v1/documents/${documentId}/violations`, {
+      const response = await fetch(apiUrl(`/documents/${documentId}/violations`), {
         method: "GET",
       });
 
@@ -76,7 +77,7 @@ export default function RulesPage() {
     setCheckError("");
 
     try {
-      const response = await fetch(`/api/v1/documents/${documentId}/check-rules`, {
+      const response = await fetch(apiUrl(`/documents/${documentId}/check-rules`), {
         method: "POST",
       });
 

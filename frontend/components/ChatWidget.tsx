@@ -1,5 +1,6 @@
 'use client';
 
+import { apiUrl } from '@/lib/api';
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
@@ -31,7 +32,7 @@ export function ChatWidget({ documentId: propDocumentId }: ChatWidgetProps) {
     setErrorMessage('');
 
     try {
-      const url = new URL('/api/v1/chat/history', window.location.origin);
+      const url = new URL(apiUrl('/chat/history'), window.location.origin);
       if (documentId) {
         url.searchParams.set('document_id', documentId);
       }
@@ -79,7 +80,7 @@ export function ChatWidget({ documentId: propDocumentId }: ChatWidgetProps) {
     setInput('');
 
     try {
-      const response = await fetch('/api/v1/chat/ask', {
+      const response = await fetch(apiUrl('/chat/ask'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -115,7 +116,7 @@ export function ChatWidget({ documentId: propDocumentId }: ChatWidgetProps) {
     }
 
     try {
-      const url = new URL('/api/v1/chat/history', window.location.origin);
+      const url = new URL(apiUrl('/chat/history'), window.location.origin);
       if (documentId) {
         url.searchParams.set('document_id', documentId);
       }

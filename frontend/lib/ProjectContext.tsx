@@ -9,6 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { apiUrl } from "@/lib/api";
 
 type Project = {
   id: string;
@@ -38,7 +39,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     const loadProjects = async () => {
       try {
         setIsLoading(true);
-        const response = await fetch("/api/v1/projects", {
+        const response = await fetch(apiUrl("/projects"), {
           method: "GET",
         });
 

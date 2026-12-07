@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { Fragment, useEffect, useState } from "react";
 import { NavLinks } from "@/lib/NavLinks";
 import { PAGE_CONTAINER, PAGE_HEADER, H1, LABEL, CARD, H2, SUBTITLE } from "@/lib/ui";
+import { apiUrl } from "@/lib/api";
 
 type DocumentPage = {
   id: string;
@@ -49,7 +50,7 @@ export default function DocumentPagesPage() {
         setIsLoading(true);
         setErrorMessage("");
 
-        const response = await fetch(`/api/v1/documents/${documentId}/pages`, {
+        const response = await fetch(apiUrl(`/documents/${documentId}/pages`), {
           method: "GET",
         });
 
@@ -84,7 +85,7 @@ export default function DocumentPagesPage() {
     setClassifyLoading(true);
     setClassifyError("");
     try {
-      const response = await fetch(`/api/v1/documents/${documentId}/classify`, {
+      const response = await fetch(apiUrl(`/documents/${documentId}/classify`), {
         method: "POST",
       });
       if (!response.ok) {

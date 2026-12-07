@@ -1,6 +1,7 @@
 FROM node:20-slim AS frontend-build
 
 WORKDIR /app/frontend
+ENV NEXT_PUBLIC_API_URL=/api/v1
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 COPY frontend/ ./

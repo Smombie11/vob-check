@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { NavLinks } from "@/lib/NavLinks";
 import { BTN_PRIMARY, BTN_DANGER, BTN_SMALL_DANGER, INPUT, PAGE_CONTAINER, PAGE_HEADER, TABLE_CONTAINER, TH, TD, TD_STRONG, EMPTY_STATE, ERROR_BOX } from "@/lib/ui";
+import { apiUrl } from "@/lib/api";
 
 type Project = {
   id: string;
@@ -25,7 +26,7 @@ export default function ProjectsPage() {
       setIsLoading(true);
       setErrorMessage("");
 
-      const response = await fetch("/api/v1/projects", {
+      const response = await fetch(apiUrl("/projects"), {
         method: "GET",
       });
 
@@ -53,7 +54,7 @@ export default function ProjectsPage() {
     setErrorMessage("");
 
     try {
-      const response = await fetch("/api/v1/projects", {
+      const response = await fetch(apiUrl("/projects"), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -92,7 +93,7 @@ export default function ProjectsPage() {
 
     try {
       setErrorMessage("");
-      const response = await fetch(`/api/v1/projects/${id}`, {
+      const response = await fetch(apiUrl(`/projects/${id}`), {
         method: "DELETE",
       });
 

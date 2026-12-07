@@ -5,6 +5,7 @@ import { Fragment, useEffect, useState } from "react";
 import { NavLinks } from "@/lib/NavLinks";
 import { useProject } from "@/lib/ProjectContext";
 import { BTN_PRIMARY, BTN_SMALL, BTN_DANGER, LINK } from "@/lib/ui";
+import { apiUrl } from "@/lib/api";
 
 type DocumentItem = {
   id: string;
@@ -34,7 +35,7 @@ export default function DocumentsPage() {
       setErrorMessage("");
 
       const projectId = activeProject?.id ?? "default";
-      const url = `/api/v1/documents?project_id=${projectId}`;
+      const url = apiUrl(`/documents?project_id=${projectId}`);
 
       const response = await fetch(url, {
         method: "GET",
@@ -60,7 +61,7 @@ export default function DocumentsPage() {
     setOcrErrorById((previous) => ({ ...previous, [documentId]: "" }));
 
     try {
-      const response = await fetch(`/api/v1/documents/${documentId}/ocr`, {
+      const response = await fetch(apiUrl(`/documents/${documentId}/ocr`), {
         method: "POST",
       });
 
@@ -90,7 +91,7 @@ export default function DocumentsPage() {
     formData.append("project_id", newProjectId);
 
     try {
-      const response = await fetch(`/api/v1/documents/${documentId}/project`, {
+      const response = await fetch(apiUrl(`/documents/${documentId}/project`), {
         method: "PUT",
         body: formData,
       });
@@ -122,7 +123,7 @@ export default function DocumentsPage() {
     setDeleteErrorById((previous) => ({ ...previous, [documentId]: "" }));
 
     try {
-      const response = await fetch(`/api/v1/documents/${documentId}`, {
+      const response = await fetch(apiUrl(`/documents/${documentId}`), {
         method: "DELETE",
       });
 
@@ -150,7 +151,7 @@ export default function DocumentsPage() {
         setIsLoading(true);
         setErrorMessage("");
         const projectId = activeProject.id;
-        const res = await fetch(`/api/v1/documents?project_id=${projectId}`);
+        const res = await fetch(apiUrl(`/documents?project_id=${projectId}`));
         if (!res.ok) {
           throw new Error("Dokumente konnten nicht geladen werden.");
         }

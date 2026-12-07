@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { NavLinks } from "@/lib/NavLinks";
 import { useEffect, useState } from "react";
+import { apiUrl } from "@/lib/api";
 
 type AufmassPositionItem = {
   id: string;
@@ -42,7 +43,7 @@ export default function DocumentAufmassPositionsPage() {
       setIsLoading(true);
       setErrorMessage("");
 
-      const response = await fetch(`/api/v1/documents/${documentId}/aufmass-positions`, {
+      const response = await fetch(apiUrl(`/documents/${documentId}/aufmass-positions`), {
         method: "GET",
       });
 
@@ -76,7 +77,7 @@ export default function DocumentAufmassPositionsPage() {
     setExtractError("");
 
     try {
-      const response = await fetch(`/api/v1/documents/${documentId}/extract-aufmass`, {
+      const response = await fetch(apiUrl(`/documents/${documentId}/extract-aufmass`), {
         method: "POST",
       });
 
@@ -107,7 +108,7 @@ export default function DocumentAufmassPositionsPage() {
     setExtractKiSuccess(false);
 
     try {
-      const response = await fetch(`/api/v1/documents/${documentId}/extract-aufmass-ki`, {
+      const response = await fetch(apiUrl(`/documents/${documentId}/extract-aufmass-ki`), {
         method: "POST",
       });
 
