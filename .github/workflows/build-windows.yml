@@ -80,7 +80,7 @@ jobs:
         env:
           BAUPRUEF_MODE: ${{ matrix.variant == 'test' && 'trial' || 'unlimited' }}
         run: |
-          pyinstaller --hidden-import=bcrypt --hidden-import=bcrypt._bcrypt vob-check.spec --noconfirm
+          pyinstaller vob-check.spec --noconfirm
 
       - name: Copy frontend + node into _internal
         run: |

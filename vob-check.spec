@@ -100,6 +100,12 @@ hiddenimports += [
     "ssl",
 ]
 
+# fehlende bcrypt-Module für PyInstaller
+hiddenimports += [
+    "bcrypt",
+    "bcrypt._bcrypt",
+]
+
 
 a = Analysis(
     ["start.py"],
